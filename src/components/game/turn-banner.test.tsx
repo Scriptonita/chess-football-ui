@@ -47,4 +47,10 @@ describe('TurnBanner', () => {
     expect(screen.getByText('Bot pensando…')).toBeInTheDocument()
     expect(screen.queryByText('4/5')).not.toBeInTheDocument()
   })
+
+  it('labels the action point count as an image on the player turn', () => {
+    setBoard()
+    render(<TurnBanner isMyTurn />)
+    expect(screen.getByRole('img', { name: 'actionPointsAriaLabel' })).toBeInTheDocument()
+  })
 })

@@ -199,7 +199,6 @@ export function useBotTurn(opts: UseBotTurnOptions): UseBotTurnResult {
                 setError(err instanceof Error ? err : new Error(String(err)))
             }
         })()
-    // eslint-disable-next-line react-hooks/exhaustive-deps
     }, [boardState?.turn, enabled, matchOver, goalPending, retryNonce])
 
     const retry = useCallback(() => {

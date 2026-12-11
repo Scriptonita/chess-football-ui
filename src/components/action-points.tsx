@@ -33,7 +33,7 @@ export function ActionPoints({ total, remaining, size = 20, className, kingMustR
   }, [remaining])
 
   return (
-    <div className={cn('flex items-center gap-1.5', className)} aria-label={t('actionPointsAriaLabel', { remaining, total })}>
+    <div role="img" className={cn('flex items-center gap-1.5', className)} aria-label={t('actionPointsAriaLabel', { remaining, total })}>
       {Array.from({ length: total }).map((_, i) => {
         const isActive = i < remaining
         const showCrown = kingMustRelease && i === total - 1

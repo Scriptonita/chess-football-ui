@@ -81,6 +81,43 @@ describe('useGameStore — movePiece', () => {
   })
 })
 
+describe('useGameStore — legality (the engine does not validate)', () => {
+  it('ignores a move to a square the piece cannot reach', () => {
+    const bs = getInitialBoardState('white')
+    const rook = bs.pieces.find(p => p.id === 'white_rook_0_1')!
+    useGameStore.setState({ boardState: bs })
+    useGameStore.getState().movePiece(rook.id, { x: 5, y: 7 })
+    expect(useGameStore.getState().boardState).toBe(bs)
+  })
+
+  it("ignores a move of the side that is not on turn", () => {
+    const bs = getInitialBoardState('white')
+    const blackKnight = bs.pieces.find(p => p.side === 'black' && p.type === 'knight')!
+    const target = getValidMoves(blackKnight, bs)[0]!
+    useGameStore.setState({ boardState: bs })
+    useGameStore.getState().movePiece(blackKnight.id, target)
+    expect(useGameStore.getState().boardState).toBe(bs)
+  })
+
+  it('ignores a pass to a square off the holder\'s lines', () => {
+    const bs = getInitialBoardState('white')
+    const holder = bs.pieces.find(p => p.id === bs.ball.holderId)!
+    const legal = getValidPasses(holder, bs)
+    const off = [{ x: 0, y: 11 }, { x: 8, y: 0 }, { x: 1, y: 8 }].find(p => !legal.some(m => m.x === p.x && m.y === p.y))!
+    useGameStore.setState({ boardState: bs })
+    useGameStore.getState().passBall(off)
+    expect(useGameStore.getState().boardState).toBe(bs)
+  })
+
+  it("ignores a pass when the ball holder is not on turn", () => {
+    const bs = { ...getInitialBoardState('white'), turn: 'black' as const }
+    const holder = bs.pieces.find(p => p.id === bs.ball.holderId)!
+    useGameStore.setState({ boardState: bs })
+    useGameStore.getState().passBall(getValidPasses(holder, bs)[0]!)
+    expect(useGameStore.getState().boardState).toBe(bs)
+  })
+})
+
 describe('useGameStore — passBall', () => {
   it('is a no-op when there is no board', () => {
     useGameStore.getState().passBall({ x: 4, y: 6 })

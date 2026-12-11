@@ -3,6 +3,7 @@ import { useShallow } from 'zustand/react/shallow'
 import { getValidMoves, getValidPasses, getPath, isInEnemyArea } from '@scriptonita/chess-football-engine'
 import { cn } from '../../lib/utils'
 import { motion, AnimatePresence, useReducedMotion } from 'framer-motion'
+import type { Target, Transition } from 'framer-motion'
 import GamePiece from './game-piece'
 import { BallHolderChip } from './ball-holder-chip'
 import { KeyboardShortcutsList } from './keyboard-shortcuts'
@@ -713,8 +714,8 @@ export default function GameBoard({ userSide, showCoordinates = false, keyboardN
                     {(() => {
                         const targetX = cellX(ball.pos.x)
                         const targetY = cellY(ball.pos.y)
-                        let animate: any
-                        let transition: any
+                        let animate: Target
+                        let transition: Transition
                         if (isPickupOnMove && prevBall) {
                             const prevX = cellX(prevBall.pos.x)
                             const prevY = cellY(prevBall.pos.y)
