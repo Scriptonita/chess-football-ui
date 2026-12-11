@@ -58,3 +58,11 @@ describe('ActionPoints — AP-spend micro-interaction (Story 4.2, plan §16)', (
     expect(screen.getByTestId('ap-pip-2')).not.toHaveAttribute('data-spent', 'true')
   })
 })
+
+describe('ActionPoints — accessible name', () => {
+  // aria-label on a plain div is prohibited and ignored by screen readers.
+  it('exposes the count as a labelled image', () => {
+    render(<ActionPoints total={5} remaining={3} />)
+    expect(screen.getByRole('img', { name: 'actionPointsAriaLabel' })).toBeInTheDocument()
+  })
+})

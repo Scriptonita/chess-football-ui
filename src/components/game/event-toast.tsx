@@ -21,21 +21,25 @@ const TOAST_CONFIG: Record<ToastEvent, string> = {
 
 export function EventToast({ className }: EventToastProps) {
     const t = useGameT()
-    const boardState = useGameStore(s => s.boardState)
+    const lastMove = useGameStore(s => s.boardState?.lastMove)
     const [toast, setToast] = useState<{ type: ToastEvent; key: string } | null>(null)
+    const type = lastMove?.type
+    const eventKey = lastMove && JSON.stringify([
+        lastMove.type, lastMove.at, lastMove.playerId,
+        lastMove.from?.x, lastMove.from?.y, lastMove.to?.x, lastMove.to?.y,
+    ])
+    const toastKey = toast?.key
 
     useEffect(() => {
-        const lastMove = boardState?.lastMove
-        if (!lastMove) return
-        if (!TOASTABLE.has(lastMove.type)) return
-        setToast({ type: lastMove.type as ToastEvent, key: String(lastMove.at) })
-    }, [boardState?.lastMove?.at])
+        if (!eventKey || !type || !TOASTABLE.has(type)) return
+        setToast({ type: type as ToastEvent, key: eventKey })
+    }, [eventKey, type])
 
     useEffect(() => {
-        if (!toast) return
+        if (!toastKey) return
         const timer = setTimeout(() => setToast(null), 2500)
         return () => clearTimeout(timer)
-    }, [toast?.key])
+    }, [toastKey])
 
     return (
         <div

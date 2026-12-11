@@ -1,6 +1,6 @@
 import { create } from 'zustand'
 import type { BoardState, Position } from '@scriptonita/chess-football-engine'
-import { applyMove, applyPass, applyEndTurn } from '@scriptonita/chess-football-engine'
+import { applyMove, applyPass, applyEndTurn, getValidMoves, getValidPasses } from '@scriptonita/chess-football-engine'
 
 // The canonical kickoff position lives in the engine (rules-adjacent). Re-exported
 // here so app imports from `@scriptonita/chess-football-ui/store` keep working.
@@ -12,6 +12,8 @@ export { getInitialBoardState } from '@scriptonita/chess-football-engine'
  * — except `TurnBanner`, which had none and rendered "3/" on an old match.
  */
 export const DEFAULT_MAX_AP = 5
+
+const samePos = (a: Position, b: Position) => a.x === b.x && a.y === b.y
 
 interface GameStore {
     boardState: BoardState | null
@@ -65,6 +67,11 @@ export const useGameStore = create<GameStore>((set) => ({
         if (!state.boardState || state.boardState.actionPoints <= 0) return state
         const piece = state.boardState.pieces.find(p => p.id === pieceId)
         if (!piece || piece.hasMovedThisTurn) return state
+        // The engine's applyMove does not validate, and this store is the last
+        // step before an app persists the board (multiplayer writes it to the
+        // DB for the rival). Only the side to move, only to a legal square.
+        if (piece.side !== state.boardState.turn) return state
+        if (!getValidMoves(piece, state.boardState).some(m => samePos(m, to))) return state
 
         const { boardState } = applyMove(state.boardState, pieceId, to)
         return { boardState, selectedPieceId: null, interactionMode: null }
@@ -74,6 +81,8 @@ export const useGameStore = create<GameStore>((set) => ({
         if (!state.boardState || state.boardState.actionPoints <= 0 || !state.boardState.ball.holderId) return state
         const holder = state.boardState.pieces.find(p => p.id === state.boardState!.ball.holderId)
         if (!holder) return state
+        if (holder.side !== state.boardState.turn) return state
+        if (!getValidPasses(holder, state.boardState).some(m => samePos(m, to))) return state
 
         const { boardState, forcedTurnEnd } = applyPass(state.boardState, to)
         const keepSelection = !forcedTurnEnd && boardState.ball.holderId

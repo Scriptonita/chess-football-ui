@@ -56,7 +56,7 @@ export function TurnBanner({ isMyTurn, waitingLabel, className }: TurnBannerProp
             </div>
 
             {isMyTurn && (
-                <div className="flex items-center gap-1" aria-label={t('actionPointsAriaLabel', { remaining: actionPoints, total: maxActionPoints })}>
+                <div role="img" className="flex items-center gap-1" aria-label={t('actionPointsAriaLabel', { remaining: actionPoints, total: maxActionPoints })}>
                     <Zap size={12} className="text-accent-green" aria-hidden="true" />
                     <span className="font-mono text-xs text-fg-secondary tabular-nums">
                         {actionPoints}/{maxActionPoints}
