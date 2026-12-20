@@ -34,7 +34,9 @@ interface SelectedPieceDetailProps {
  */
 // Both states share one height (the 48 px piece disc plus padding and border), so
 // selecting a piece never resizes a panel, and with it the board (Story 8.1).
-const DETAIL_MIN_HEIGHT = 'min-h-[74px]'
+// One fixed height in both states, whatever the column width: texts truncate rather
+// than wrap, so selecting a piece never resizes the panel (Story 8.2).
+const DETAIL_HEIGHT = 'h-[74px] overflow-hidden'
 
 export function SelectedPieceDetail({ isMyTurn, className }: SelectedPieceDetailProps) {
     const t = useGameT()
@@ -51,12 +53,12 @@ export function SelectedPieceDetail({ isMyTurn, className }: SelectedPieceDetail
             <div
                 className={cn(
                     'rounded-xl bg-bg-surface/40 border border-dashed border-border-subtle',
-                    'px-4 py-3 flex items-center gap-3', DETAIL_MIN_HEIGHT,
+                    'px-4 py-3 flex items-center gap-3', DETAIL_HEIGHT,
                     className,
                 )}
             >
                 <ShieldQuestion size={20} className="text-fg-muted shrink-0" aria-hidden="true" />
-                <span className="font-mono text-[11px] text-fg-muted">
+                <span className="font-mono text-[11px] text-fg-muted line-clamp-2">
                     {t('selectedPiece.empty')}
                 </span>
             </div>
@@ -73,7 +75,7 @@ export function SelectedPieceDetail({ isMyTurn, className }: SelectedPieceDetail
         <div
             className={cn(
                 'rounded-xl bg-bg-surface border border-border-subtle',
-                'px-4 py-3 flex items-center gap-4', DETAIL_MIN_HEIGHT,
+                'px-4 py-3 flex items-center gap-4', DETAIL_HEIGHT,
                 className,
             )}
             role="status"
@@ -89,17 +91,17 @@ export function SelectedPieceDetail({ isMyTurn, className }: SelectedPieceDetail
             </div>
 
             <div className="flex flex-col min-w-0 flex-1">
-                <span className="font-anton text-base text-fg-primary leading-none uppercase tracking-[0.5px]">
+                <span className="font-anton text-base text-fg-primary leading-none uppercase tracking-[0.5px] truncate">
                     {longName}
                 </span>
-                <span className="font-mono text-[11px] text-fg-muted mt-1">
+                <span className="font-mono text-[11px] text-fg-muted mt-1 truncate">
                     {t('selectedPiece.atSquare', { square })}
                 </span>
             </div>
 
             <div className="flex flex-col items-end gap-1 shrink-0">
                 {hasBall && (
-                    <span className="flex items-center gap-1.5 font-mono text-[10px] text-pass-highlight uppercase tracking-[0.5px]">
+                    <span className="flex items-center gap-1.5 font-mono text-[10px] text-pass-highlight uppercase tracking-[0.5px] whitespace-nowrap">
                         <span className="w-3 h-3 inline-flex">
                             <Football />
                         </span>
@@ -107,7 +109,7 @@ export function SelectedPieceDetail({ isMyTurn, className }: SelectedPieceDetail
                     </span>
                 )}
                 {movedThisTurn && (
-                    <span className="font-mono text-[10px] text-fg-muted uppercase tracking-[0.5px]">
+                    <span className="font-mono text-[10px] text-fg-muted uppercase tracking-[0.5px] whitespace-nowrap">
                         {t('selectedPiece.alreadyMoved')}
                     </span>
                 )}
