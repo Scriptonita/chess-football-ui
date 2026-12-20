@@ -57,6 +57,12 @@ export interface GameLayoutResult {
     columnWidth: number
     /** Small container: the rival card collapses into «Rival ⓘ» (Story 8.3). */
     compact: boolean
+    /**
+     * Whether scoreboard, board and panel all fit. False only when no layout can hold
+     * the panel: the board keeps its size and the column (side) or the stack (top)
+     * scrolls inside itself. A client whose panel causes this should shorten it.
+     */
+    fits: boolean
 }
 
 export const LAYOUT_PADDING = 8
@@ -66,6 +72,8 @@ export const MODE_HYSTERESIS = 1.06
 /** Below this shorter side the container is a phone-sized one. */
 export const COMPACT_BELOW = 480
 export const COMPACT_HYSTERESIS = 16
+/** A layout whose squares come out smaller than this does not count as fitting. */
+export const MIN_CELL = 20
 
 const sideColumnWidth = (width: number) => Math.round(Math.min(320, Math.max(240, width * 0.3)))
 
@@ -74,23 +82,29 @@ function option(mode: LayoutMode, input: LayoutInput) {
     const h = input.height - 2 * LAYOUT_PADDING
     if (mode === 'side') {
         const column = sideColumnWidth(input.width)
-        const fits = input.scoreboardHeight + LAYOUT_GAP + input.panelHeight.side <= h
-        return { cell: cellFor(w - column - LAYOUT_GAP, h, input.chrome), column, fits }
+        const cell = cellFor(w - column - LAYOUT_GAP, h, input.chrome)
+        const fits = cell >= MIN_CELL && input.scoreboardHeight + LAYOUT_GAP + input.panelHeight.side <= h
+        return { cell, column, fits }
     }
     const boardHeight = h - input.scoreboardHeight - input.panelHeight.top - 2 * LAYOUT_GAP
     const cell = cellFor(w, boardHeight, input.chrome)
-    return { cell, column: Math.max(boardSize(cell, input.chrome).width, Math.min(w, 420)), fits: boardHeight > 0 }
+    return { cell, column: Math.max(boardSize(cell, input.chrome).width, Math.min(w, 420)), fits: cell >= MIN_CELL }
 }
 
 /**
  * Side (board left, scoreboard over the panel on the right) or top (scoreboard,
- * board, panel stacked). The bigger board wins; to leave the current layout the other
- * must beat it by MODE_HYSTERESIS, so a container resizing around the tie does not flip.
+ * board, panel stacked). A layout that fits beats one that does not; between two that
+ * fit, or two that do not, the bigger board wins, so a panel too tall for the
+ * container never shrinks the board to nothing. To leave the current layout the
+ * other must beat it by MODE_HYSTERESIS, so a container resizing around the tie does
+ * not flip.
  */
 export function computeGameLayout(input: LayoutInput, previous?: GameLayoutResult | null): GameLayoutResult {
     const side = option('side', input)
     const top = option('top', input)
-    const better: LayoutMode = !side.fits ? 'top' : !top.fits ? 'side' : side.cell >= top.cell ? 'side' : 'top'
+    const better: LayoutMode = side.fits !== top.fits
+        ? (side.fits ? 'side' : 'top')
+        : (side.cell >= top.cell ? 'side' : 'top')
 
     let mode = better
     if (previous && previous.mode !== better) {
@@ -105,5 +119,5 @@ export function computeGameLayout(input: LayoutInput, previous?: GameLayoutResul
         ? (previous.compact ? shorter < COMPACT_BELOW + COMPACT_HYSTERESIS : shorter < COMPACT_BELOW - COMPACT_HYSTERESIS)
         : shorter < COMPACT_BELOW
 
-    return { mode, cell: chosen.cell, columnWidth: chosen.column, compact }
+    return { mode, cell: chosen.cell, columnWidth: chosen.column, compact, fits: chosen.fits }
 }

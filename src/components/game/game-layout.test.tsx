@@ -26,7 +26,9 @@ beforeEach(() => {
   vi.stubGlobal('ResizeObserver', FakeResizeObserver)
   vi.spyOn(HTMLElement.prototype, 'getBoundingClientRect').mockImplementation(function (this: HTMLElement) {
     const isRoot = this.dataset.testid === 'game-layout'
-    return { width: isRoot ? size.width : 0, height: isRoot ? size.height : 0, top: 0, left: 0, right: 0, bottom: 0, x: 0, y: 0, toJSON() {} } as DOMRect
+    // A slot holding the tall panel reports its height, as the browser would.
+    const tall = (this.firstElementChild as HTMLElement | null)?.dataset.testid === 'tall-panel'
+    return { width: isRoot ? size.width : 0, height: isRoot ? size.height : tall ? 600 : 0, top: 0, left: 0, right: 0, bottom: 0, x: 0, y: 0, toJSON() {} } as DOMRect
   })
   useGameStore.setState({ boardState: getInitialBoardState('white'), selectedPieceId: null, interactionMode: null, authority: 'local' })
 })
@@ -52,6 +54,21 @@ const boardWidth = () => {
 }
 
 describe('GameLayout (UX-DR-I2, Story 8.1)', () => {
+  it('keeps the board beside a panel too tall for the frame and lets the column scroll', () => {
+    render(
+      <GameLayout
+        scoreboard={<CompactScoreboard userSide="white" goalTarget={3} />}
+        board={<GameBoard userSide="white" toolbar={false} />}
+        panel={<div data-testid="tall-panel">panel</div>}
+      />,
+    )
+    const root = screen.getByTestId('game-layout')
+    expect(root).toHaveAttribute('data-layout', 'side')
+    expect(root).toHaveAttribute('data-overflow', 'true')
+    expect(screen.getByTestId('tall-panel').parentElement!.parentElement).toHaveClass('overflow-y-auto')
+    expect(boardWidth()).toBeGreaterThan(355)
+  })
+
   it('puts the board beside the scoreboard and panel in the 907 × 510 frame, wider than 355 px', () => {
     // As the SPA renders it: the holder chip and the shortcuts live in its panel.
     renderLayout(undefined, { toolbar: false })

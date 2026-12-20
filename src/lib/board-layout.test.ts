@@ -1,6 +1,6 @@
 import { describe, it, expect } from 'vitest'
 import {
-  boardSize, cellFor, computeGameLayout, COMPACT_BELOW, COMPACT_HYSTERESIS, type GameLayoutResult, type LayoutInput,
+  boardSize, cellFor, computeGameLayout, COMPACT_BELOW, COMPACT_HYSTERESIS, MIN_CELL, type GameLayoutResult, type LayoutInput,
 } from './board-layout'
 
 const plain = { toolbar: false, coordinates: false }
@@ -69,7 +69,37 @@ describe('computeGameLayout — targets of Story 8.1 in the CrazyGames frame', (
   })
 
   it('stacks the layout when the side column cannot hold the panel', () => {
-    expect(computeGameLayout(input(900, 300, { panelHeight: { side: 400, top: 120 } })).mode).toBe('top')
+    const layout = computeGameLayout(input(900, 700, { panelHeight: { side: 800, top: 120 } }))
+    expect(layout).toMatchObject({ mode: 'top', fits: true })
+    expect(layout.cell).toBeGreaterThanOrEqual(MIN_CELL)
+  })
+
+  it('keeps the bigger board when no layout can hold the panel, and says so', () => {
+    // 907 × 510 with a panel too tall for the side column: stacking would leave a
+    // board of a few pixels. The board stays beside the panel, which scrolls.
+    const layout = computeGameLayout(input(907, 510, { panelHeight: { side: 520, top: 520 } }))
+    expect(layout).toMatchObject({ mode: 'side', fits: false })
+    expect(boardSize(layout.cell, plain).width).toBeGreaterThan(355)
+  })
+
+  it('does not count a stack with squares under the minimum as fitting', () => {
+    const layout = computeGameLayout(input(900, 300, { panelHeight: { side: 400, top: 120 } }))
+    expect(layout.mode).toBe('side')
+    expect(layout.fits).toBe(false)
+  })
+
+  it('reports fits for every target container with the apps\' panels', () => {
+    for (const [w, h] of [[821, 462], [907, 510], [1366, 768], [390, 844], [768, 1024]] as const) {
+      expect(computeGameLayout(input(w, h)).fits).toBe(true)
+    }
+  })
+
+  it('leaves a layout that stopped fitting for one that fits, whatever the hysteresis', () => {
+    const before = computeGameLayout(input(1000, 900))
+    const other = before.mode === 'side' ? 'top' : 'side'
+    const tall = other === 'top' ? { side: 2000, top: 120 } : { side: 260, top: 2000 }
+    const after = computeGameLayout(input(1000, 900, { panelHeight: tall }), before)
+    expect(after).toMatchObject({ mode: other, fits: true })
   })
 })
 
@@ -101,8 +131,8 @@ describe('computeGameLayout — no jumps (UX-DR-I2)', () => {
     let tie: [number, number] | null = null
     for (let w = 500; w <= 1000 && !tie; w += 2) {
       for (let h = 500; h <= 1000 && !tie; h += 2) {
-        const sideCell = computeGameLayout(input(w, h), { mode: 'side', cell: 0, columnWidth: 0, compact: false })
-        const topCell = computeGameLayout(input(w, h), { mode: 'top', cell: 0, columnWidth: 0, compact: false })
+        const sideCell = computeGameLayout(input(w, h), { mode: 'side', cell: 0, columnWidth: 0, compact: false, fits: true })
+        const topCell = computeGameLayout(input(w, h), { mode: 'top', cell: 0, columnWidth: 0, compact: false, fits: true })
         if (sideCell.mode === 'side' && topCell.mode === 'top' && sideCell.cell !== topCell.cell) tie = [w, h]
       }
     }

@@ -108,12 +108,19 @@ export function GameLayout({ scoreboard, board, panel, onLayoutChange, className
             data-testid="game-layout"
             data-layout={layout?.mode ?? 'measuring'}
             data-compact={layout?.compact ? 'true' : undefined}
+            data-overflow={layout && !layout.fits ? 'true' : undefined}
             className={cn('relative w-full h-full min-h-0 min-w-0 overflow-hidden', className)}
         >
             {value && size && (
                 <GameLayoutContext.Provider value={value}>
                     <div
-                        className={cn('absolute inset-0 flex items-center justify-center', value.layout.mode === 'top' && 'flex-col')}
+                        className={cn(
+                            'absolute inset-0 flex items-center justify-center',
+                            value.layout.mode === 'top' && 'flex-col',
+                            // Last resort, see GameLayoutResult.fits: the stack scrolls
+                            // from its top instead of losing both ends to the centring.
+                            value.layout.mode === 'top' && !value.layout.fits && 'justify-start overflow-y-auto',
+                        )}
                         style={{ padding: LAYOUT_PADDING, gap: LAYOUT_GAP }}
                     >
                         {value.layout.mode === 'top' && (
@@ -121,7 +128,10 @@ export function GameLayout({ scoreboard, board, panel, onLayoutChange, className
                         )}
                         <div className="shrink-0" style={{ width: size.width, height: size.height }}>{board}</div>
                         {value.layout.mode === 'side' ? (
-                            <div className="shrink-0 flex flex-col" style={{ width: value.layout.columnWidth, gap: LAYOUT_GAP }}>
+                            <div
+                                className={cn('shrink-0 flex flex-col', !value.layout.fits && 'max-h-full overflow-y-auto')}
+                                style={{ width: value.layout.columnWidth, gap: LAYOUT_GAP }}
+                            >
                                 <div ref={scoreboardRef} className="shrink-0">{scoreboard}</div>
                                 <div ref={panelRef} className="shrink-0">{panel}</div>
                             </div>

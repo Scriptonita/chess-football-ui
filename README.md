@@ -76,8 +76,8 @@ hue as `--pass-highlight`, while both apps defined a `--ball-color` nobody read.
 container, never the viewport (UX-DR-I2). Side by side (board left, scoreboard over the
 panel) when that gives the bigger board; stacked (scoreboard, board, panel) otherwise. The
 switch has hysteresis, and between switches the board grows pixel by pixel: no jumps at 720
-or 1024 px. In the CrazyGames frame the board is 367 px wide at 907 × 510 and 331 px at
-821 × 462.
+or 1024 px. In the CrazyGames SPA, measured on the 9 × 12 grid, the board is 359 px wide
+at 907 × 510 and 323 px at 821 × 462.
 
 ```tsx
 <div style={{ height: '100%', padding: 'env(safe-area-inset-top) env(safe-area-inset-right) env(safe-area-inset-bottom) env(safe-area-inset-left)' }}>
@@ -99,7 +99,13 @@ or 1024 px. In the CrazyGames frame the board is 367 px wide at 907 × 510 and 3
 - `CompactScoreboard`: «Tú» and «Rival» as fixed labels with their team colours, and the
   score with the goal target in the centre. `TurnStatus`: the only turn and AP indicator,
   and the live region that announces the turn.
-- `KeyboardShortcutsButton` is the toolbar's "?" popover on its own, for a panel.
+- `KeyboardShortcutsButton` is the toolbar's "?" popover on its own, for a panel, and
+  `BallHolderChip` the toolbar's other half.
+- A layout that holds the panel beats one that does not, and squares under `MIN_CELL`
+  (20 px) do not count as holding it. If no layout holds the panel, the bigger board
+  wins, the column (or the stack) scrolls inside itself, and the result says
+  `fits: false` (`data-overflow="true"` on the root). That is a fallback: a panel that
+  triggers it should be shortened.
 
 New `game` keys: `scoreboard.you`, `scoreboard.rival`, `scoreboard.firstTo` (`{goals}`),
 `scoreboard.summary` (`{you}`, `{rival}`, `{youTeam}`, `{rivalTeam}`, `{goals}`),
