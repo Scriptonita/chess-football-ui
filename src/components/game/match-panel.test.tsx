@@ -437,34 +437,102 @@ describe('MatchPanel — match notices', () => {
         expect(notice()).toBeNull()
         act(() => useGameStore.getState().setBoardState(cut(s)))
         expect(screen.getByTestId('match-notice-line')).toHaveTextContent('pieces.queen · E7')
-        expect(screen.getByTestId('match-notice-text')).toHaveTextContent('notice.interception.rival(\u2068Rookie\u2069|E7)')
-        expect(status()).toBe('notice.interception.rival(\u2068Rookie\u2069|E7)')
+        expect(screen.getByTestId('match-notice-text')).toHaveTextContent('notice.interception.rival(\u2068Rookie\u2069|E7|pieces.queen)')
+        expect(status()).toBe('notice.interception.rival(\u2068Rookie\u2069|E7|pieces.queen)')
         expect(screen.queryByTestId('selected-piece-detail')).toBeNull()
+        // The card says it: the turn row keeps the turn.
+        expect(screen.queryByTestId('turn-notice')).toBeNull()
     })
 
-    it('stays through a selection and a mode, and ends with the next action', () => {
-        // Black cuts white's pass: on black's (the player's) turn the notice is there.
+    it('stays through a selection, a mode and time, seen in the turn row meanwhile, and ends with the next action', () => {
+        vi.useFakeTimers()
+        try {
+            // Black cuts white's pass: on black's (the player's) turn the notice is there.
+            const s = getInitialBoardState('white')
+            useGameStore.setState({ boardState: s, authority: 'local' })
+            renderPanel({ userSide: 'black', isMyTurn: true })
+            const after = cut(s)
+            act(() => useGameStore.getState().setBoardState(after))
+            const said = status()
+            expect(said).toBe('notice.interception.mine(\u2068Rookie\u2069|E7|pieces.queen)')
+            // Said by the notice only: the rival's actions region leaves it alone.
+            expect(screen.getByTestId('rival-actions').textContent).toBe('')
+            // A piece selected shows itself in the card; the notice moves to the turn row.
+            act(() => useGameStore.setState({ selectedPieceId: 'black_queen_4_6' }))
+            expect(notice()).toBeNull()
+            expect(screen.getByTestId('selected-piece-detail')).toBeInTheDocument()
+            expect(screen.getByTestId('turn-notice')).toHaveTextContent(said!)
+            expect(status()).toBe(said)
+            act(() => useGameStore.setState({ interactionMode: 'move' }))
+            expect(screen.getByTestId('turn-notice')).toHaveTextContent(said!)
+            expect(status()).toBe(said)
+            // No clock ends it.
+            act(() => { vi.advanceTimersByTime(30_000) })
+            expect(status()).toBe(said)
+            act(() => useGameStore.setState({ selectedPieceId: null, interactionMode: null }))
+            expect(notice()).toBeInTheDocument()
+            expect(screen.queryByTestId('turn-notice')).toBeNull()
+            // An echo of the same board (a duel's save coming back) changes nothing.
+            act(() => useGameStore.getState().setBoardState(structuredClone(after)))
+            expect(notice()).toBeInTheDocument()
+            expect(status()).toBe(said)
+            // The next action ends it.
+            act(() => useGameStore.getState().movePiece('black_knight_2_7', { x: 1, y: 5 }))
+            expect(useGameStore.getState().boardState).not.toBe(after)
+            expect(notice()).toBeNull()
+            expect(status()).toBe('')
+        } finally {
+            vi.useRealTimers()
+        }
+    })
+
+    it('stays while the rival plays the turn it won, and ends when the turn comes back', () => {
         const s = getInitialBoardState('white')
         useGameStore.setState({ boardState: s, authority: 'local' })
-        renderPanel({ userSide: 'black', isMyTurn: true })
+        renderPanel({ isMyTurn: false })
         const after = cut(s)
         act(() => useGameStore.getState().setBoardState(after))
         const said = status()
-        expect(said).toBe('notice.interception.mine(\u2068Rookie\u2069|E7)')
-        // A piece selected shows itself; the notice is still there, said once.
-        act(() => useGameStore.setState({ selectedPieceId: 'black_queen_4_6' }))
-        expect(notice()).toBeNull()
-        expect(screen.getByTestId('selected-piece-detail')).toBeInTheDocument()
+        expect(said).toBe('notice.interception.rival(\u2068Rookie\u2069|E7|pieces.queen)')
+        // The bot's actions, played from outside, one by one.
+        const one = applyMove(after, 'black_knight_2_7', { x: 1, y: 5 }).boardState
+        act(() => useGameStore.getState().setBoardState(one))
         expect(status()).toBe(said)
-        act(() => useGameStore.setState({ interactionMode: 'move' }))
-        act(() => useGameStore.setState({ selectedPieceId: null, interactionMode: null }))
         expect(notice()).toBeInTheDocument()
-        expect(status()).toBe(said)
-        // The next action ends it.
-        act(() => useGameStore.getState().movePiece('black_knight_2_7', { x: 1, y: 5 }))
-        expect(useGameStore.getState().boardState).not.toBe(after)
+        const back = applyEndTurn(one)
+        expect(back.turn).toBe('white')
+        act(() => useGameStore.getState().setBoardState(back))
         expect(notice()).toBeNull()
         expect(status()).toBe('')
+    })
+
+    it('names the piece that cut the pass: a knight', () => {
+        const s0 = getInitialBoardState('white')
+        const s: BoardState = {
+            ...s0,
+            pieces: s0.pieces.map(p => p.id === 'black_queen_4_6' ? { ...p, pos: { x: 2, y: 7 } } : p.id === 'black_knight_2_7' ? { ...p, pos: { x: 4, y: 6 } } : p),
+        }
+        useGameStore.setState({ boardState: s, authority: 'local' })
+        renderPanel({ isMyTurn: false })
+        act(() => useGameStore.getState().setBoardState(cut(s)))
+        expect(screen.getByTestId('match-notice-line')).toHaveTextContent('pieces.knight · E7')
+        expect(status()).toBe('notice.interception.rival(\u2068Rookie\u2069|E7|pieces.knight)')
+    })
+
+    it('tells a rival\'s offside once: by the notice, not by the rival\'s actions too', () => {
+        const s0 = getInitialBoardState('white')
+        const s: BoardState = {
+            ...s0,
+            actionPoints: 1,
+            pieces: s0.pieces.map(p => (p.id === 'white_knight_2_4' ? { ...p, pos: { x: 3, y: 8 } } : p)),
+            ball: { pos: { x: 3, y: 8 }, holderId: 'white_knight_2_4' },
+        }
+        useGameStore.setState({ boardState: s, authority: 'local' })
+        renderPanel({ userSide: 'black', isMyTurn: false })
+        act(() => useGameStore.getState().setBoardState(applyMove(s, 'white_knight_2_4', { x: 2, y: 10 }).boardState))
+        expect(status()).toBe('notice.offside.rival(\u2068Rookie\u2069|C11)')
+        // The rival's actions region says the move, not the offside again.
+        expect(screen.getByTestId('rival-actions').textContent).not.toMatch(/offside/)
     })
 
     it('tells an offside: who, where, and which king gets the ball', () => {
@@ -496,6 +564,28 @@ describe('MatchPanel — match notices', () => {
         expect(screen.getByTestId('match-notice-line')).toHaveTextContent('pieces.king · E2')
     })
 
+    it('ends the king\'s duty notice with the player\'s first action, and tells a dropped ball', () => {
+        const s0 = getInitialBoardState('white')
+        const s: BoardState = { ...s0, actionPoints: 1, ball: { pos: { x: 4, y: 1 }, holderId: 'white_king_4_1' } }
+        useGameStore.setState({ boardState: s, authority: 'local' })
+        renderPanel()
+        act(() => useGameStore.getState().movePiece('white_rook_0_1', { x: 0, y: 2 }))
+        act(() => useGameStore.getState().setBoardState(applyEndTurn(useGameStore.getState().boardState!)))
+        expect(status()).toBe('notice.kingMustPass.mine(\u2068Rookie\u2069|E2)')
+        const turnStart = useGameStore.getState().boardState!
+        act(() => useGameStore.getState().movePiece('white_rook_0_1', { x: 0, y: 3 }))
+        expect(useGameStore.getState().boardState!.turn).toBe('white')
+        expect(status()).toBe('')
+        // Its turn ends with the king still on the ball: the engine drops it.
+        const dropped = applyEndTurn(turnStart)
+        act(() => useGameStore.getState().setBoardState(turnStart))
+        act(() => useGameStore.getState().setBoardState(dropped))
+        expect(dropped.ball.holderId).toBeNull()
+        const sq = String.fromCharCode(65 + dropped.ball.pos.x) + (dropped.ball.pos.y + 1)
+        expect(screen.getByTestId('match-notice-line')).toHaveTextContent(`selectedPiece.ballLoose(${sq})`)
+        expect(status()).toBe(`notice.kingReleased.mine(\u2068Rookie\u2069|${sq})`)
+    })
+
     it('says nothing for ordinary moves', () => {
         const s = getInitialBoardState('white')
         useGameStore.setState({ boardState: s, authority: 'local' })
@@ -515,6 +605,14 @@ describe('TurnStatus — a notice where the panel has no card (compact)', () => 
         const live = screen.getByRole('status')
         expect(live).toHaveTextContent(/^turnStatus\.yours/)
         expect(live.className).toMatch(/\bsr-only\b/)
+    })
+
+    it('shows an error rather than a notice: the error is what must be seen', () => {
+        render(<GameI18nProvider t={t}><TurnStatus isMyTurn={false} error="No se pudo guardar." notice="Interceptaste el pase rival." /></GameI18nProvider>)
+        expect(screen.queryByTestId('turn-notice')).toBeNull()
+        const live = screen.getByRole('status')
+        expect(live).toHaveTextContent('No se pudo guardar.')
+        expect(live.className).not.toMatch(/\bsr-only\b/)
     })
 
     it('shows the turn when there is no notice', () => {

@@ -170,8 +170,9 @@ export function MatchPanel({
                 kingMustRelease={kingMustRelease}
                 waitingLabel={waitingLabel}
                 error={turnError}
-                // With no card (compact), the notice is seen in the turn's place.
-                notice={compact ? noticeView?.text : null}
+                // Where the card does not show it (compact, or a piece selected), the
+                // notice is seen in the turn's place.
+                notice={compact || selectedPieceId ? noticeView?.text : null}
             />
             <RivalActions userSide={userSide} rivalName={rivalName} />
             {/* The notice, said once as it comes, without moving the focus or asking
@@ -258,7 +259,9 @@ function RivalActions({ userSide, rivalName }: { userSide: Side | null, rivalNam
     if (seen !== history) {
         setSeen(history)
         const fresh = projected
-            ? newHistoryEntries(seen, history).filter(e => userSide === null || e.pieceSide !== userSide)
+            // An interception or an offside is the match notice's to say (Story 8.7):
+            // said here too, it would be heard twice.
+            ? newHistoryEntries(seen, history).filter(e => (userSide === null || e.pieceSide !== userSide) && e.type !== 'interception' && e.type !== 'offside')
             : []
         if (fresh.length) {
             setSaid(prev => ({ text: fresh.map(e => describeHistoryEntry(e, t, userSide, rivalName)).join('. '), n: prev.n + 1 }))

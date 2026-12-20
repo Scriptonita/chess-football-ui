@@ -77,6 +77,44 @@ describe('deriveMatchNotice — the king that must pass', () => {
     })
 })
 
+describe('deriveMatchNotice — which piece cut the pass', () => {
+    it('names the cutter, not the passer: a knight that cuts a queen\'s pass', () => {
+        const s0 = start()
+        // The black knight stands on E7 instead of the queen.
+        const s: BoardState = {
+            ...s0,
+            pieces: s0.pieces.map(p => p.id === 'black_queen_4_6' ? { ...p, pos: { x: 2, y: 7 } } : p.id === 'black_knight_2_7' ? { ...p, pos: { x: 4, y: 6 } } : p),
+        }
+        const next = applyPass(s, { x: 4, y: 7 }).boardState
+        expect(next.lastMove?.type).toBe('interception')
+        expect(deriveMatchNotice(s, next)).toMatchObject({ kind: 'interception', side: 'black', pieceType: 'knight', square: { x: 4, y: 6 } })
+    })
+
+    it('says nothing when the cutter has moved on in the same batch: which piece it was is not known', () => {
+        const s = start()
+        const cut = applyPass(s, { x: 4, y: 7 }).boardState
+        // Black's queen leaves E7 in the same batch.
+        const on = applyMove(cut, 'black_queen_4_6', { x: 3, y: 5 }).boardState
+        expect(on.pieces.find(p => p.id === 'black_queen_4_6')!.pos).toEqual({ x: 3, y: 5 })
+        expect(deriveMatchNotice(s, on)).toBeNull()
+    })
+})
+
+describe('deriveMatchNotice — a king that passed in time', () => {
+    it('is not told as a dropped ball when it passes on its last AP (a one-AP match)', () => {
+        const s0 = kingHolds(start())
+        const s: BoardState = { ...s0, kingMustRelease: 'white', actionPoints: 1, maxActionPoints: 1 }
+        const king = piece(s, 'white_king_4_1')
+        const to = getValidPasses(king, s).find(p => !s.pieces.some(q => q.pos.x === p.x && q.pos.y === p.y))!
+        expect(to).toBeTruthy()
+        const next = applyPass(s, to).boardState
+        expect(next.turn).toBe('black')
+        expect(next.ball.holderId).toBeNull()
+        expect(next.keeperBlockedId).toBe('white_king_4_1')
+        expect(deriveMatchNotice(s, next)?.kind).not.toBe('kingReleased')
+    })
+})
+
 describe('deriveMatchNotice — nothing to say', () => {
     it('for a plain move, a plain pass, the first board, or the same board', () => {
         const s = start()
@@ -94,6 +132,9 @@ describe('isNextAction', () => {
         expect(isNextAction(s, moved)).toBe(true)
         expect(isNextAction(s, s)).toBe(false)
         expect(isNextAction(s, { ...s })).toBe(false)
+        // An echo of the same board (a duel's save or a resync, serialised): no action.
+        expect(isNextAction(moved, structuredClone(moved))).toBe(false)
+        expect(isNextAction(moved, JSON.parse(JSON.stringify(moved)))).toBe(false)
         expect(isNextAction(moved, applyEndTurn(moved))).toBe(true)
         expect(isNextAction(null, s)).toBe(true)
     })

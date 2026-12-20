@@ -32,6 +32,8 @@ export function TurnStatus({ isMyTurn, waitingLabel, error, kingMustRelease = fa
     const { actionPoints, turnNumber } = boardState
     const max = boardState.maxActionPoints ?? DEFAULT_MAX_AP
     const failed = !isMyTurn && !!error
+    // An error is what the row must show: a notice waits behind it.
+    const shown = failed ? null : notice
     const label = isMyTurn
         ? t('turnStatus.yours', { n: turnNumber })
         : failed ? error : waitingLabel ?? t('turnStatus.rival', { n: turnNumber })
@@ -47,14 +49,16 @@ export function TurnStatus({ isMyTurn, waitingLabel, error, kingMustRelease = fa
                 className={cn(
                     'font-inter text-sm font-semibold truncate',
                     isMyTurn ? 'text-accent-green' : failed ? 'text-danger' : 'text-fg-muted',
-                    notice && 'sr-only',
+                    shown && 'sr-only',
                 )}
             >
                 {label}
             </span>
-            {notice && (
-                <span aria-hidden="true" data-testid="turn-notice" title={notice} className="font-inter text-sm font-semibold truncate min-w-0 text-warning">
-                    {notice}
+            {shown && (
+                // Two lines at most: the end of the sentence (whose turn it is now) is
+                // what matters, and a touch screen shows no title.
+                <span aria-hidden="true" data-testid="turn-notice" title={shown} className="font-inter text-sm font-semibold line-clamp-2 min-w-0 text-warning">
+                    {shown}
                 </span>
             )}
             {isMyTurn && (
