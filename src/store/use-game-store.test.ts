@@ -1,9 +1,11 @@
-import { describe, it, expect, beforeEach } from 'vitest'
-import { useGameStore, getInitialBoardState } from './use-game-store'
+import { describe, it, expect, beforeEach, afterEach } from 'vitest'
+import { useGameStore, getInitialBoardState, onLocalMoveAccepted, type LocalMoveAccepted } from './use-game-store'
 import { getValidMoves, getValidPasses } from '@scriptonita/chess-football-engine'
 
+// Every test but the authority ones plays as a local client, like the apps do
+// once they have installed a match.
 const clear = () =>
-  useGameStore.setState({ boardState: null, selectedPieceId: null, interactionMode: null })
+  useGameStore.setState({ boardState: null, selectedPieceId: null, interactionMode: null, authority: 'local', lastChangeOrigin: 'reset' })
 
 beforeEach(clear)
 
@@ -162,7 +164,7 @@ describe('useGameStore — passBall', () => {
   })
 })
 
-describe('useGameStore — endTurn & resetTurn', () => {
+describe('useGameStore — endTurn', () => {
   it('endTurn is a no-op with no board', () => {
     useGameStore.getState().endTurn()
     expect(useGameStore.getState().boardState).toBeNull()
@@ -174,20 +176,114 @@ describe('useGameStore — endTurn & resetTurn', () => {
     expect(useGameStore.getState().boardState!.turn).toBe('black')
   })
 
-  it('resetTurn restores action points and clears hasMovedThisTurn', () => {
-    const base = getInitialBoardState('white')
-    const bs = {
-      ...base,
-      actionPoints: 1,
-      pieces: base.pieces.map(p => ({ ...p, hasMovedThisTurn: true })),
-    }
-    useGameStore.setState({ boardState: bs })
+  it('no longer offers resetTurn: it reset permissions by hand and missed the pass used', () => {
+    // The engine owns the turn reset (applyEndTurn); a second copy here drifted.
+    expect('resetTurn' in useGameStore.getState()).toBe(false)
+  })
+})
 
-    useGameStore.getState().resetTurn()
+describe('useGameStore — authority (AD-5)', () => {
+  const firstMove = (bs: ReturnType<typeof getInitialBoardState>) => {
+    const rook = bs.pieces.find(p => p.id === 'white_rook_0_1')!
+    return { rook, target: getValidMoves(rook, bs)[0]! }
+  }
 
-    const s = useGameStore.getState()
-    expect(s.boardState!.actionPoints).toBe(bs.maxActionPoints ?? 5)
-    expect(s.boardState!.pieces.every(p => !p.hasMovedThisTurn)).toBe(true)
+  it('starts without authority and rejects every action until the client sets it', () => {
+    useGameStore.getState().reset()
+    expect(useGameStore.getState().authority).toBeNull()
+    const bs = getInitialBoardState('white')
+    useGameStore.getState().setBoardState(bs)
+    const { rook, target } = firstMove(bs)
+
+    useGameStore.getState().movePiece(rook.id, target)
+    useGameStore.getState().endTurn()
+    expect(useGameStore.getState().boardState).toBe(bs)
+
+    useGameStore.getState().setAuthority('local')
+    useGameStore.getState().movePiece(rook.id, target)
+    expect(useGameStore.getState().boardState).not.toBe(bs)
+  })
+
+  it('rejects a pass too while there is no authority', () => {
+    useGameStore.getState().reset()
+    const bs = getInitialBoardState('white')
+    useGameStore.getState().setBoardState(bs)
+    const holder = bs.pieces.find(p => p.id === bs.ball.holderId)!
+    useGameStore.getState().passBall(getValidPasses(holder, bs)[0]!)
+    expect(useGameStore.getState().boardState).toBe(bs)
+  })
+
+  it('reset() drops the authority set for the previous match', () => {
+    useGameStore.getState().setAuthority('local')
+    useGameStore.getState().reset()
+    expect(useGameStore.getState().authority).toBeNull()
+  })
+})
+
+describe('useGameStore — origin of each change and the local move event', () => {
+  const events: LocalMoveAccepted[] = []
+  let stop: () => void = () => {}
+  beforeEach(() => {
+    events.length = 0
+    stop = onLocalMoveAccepted(e => { events.push(e) })
+  })
+  afterEach(() => stop())
+
+  it('marks a board set from outside (bot replay, realtime, load) as a projection, with no event', () => {
+    const bs = getInitialBoardState('white')
+    useGameStore.getState().setBoardState(bs)
+    expect(useGameStore.getState().lastChangeOrigin).toBe('projection')
+    expect(events).toEqual([])
+  })
+
+  it('emits one event per accepted local move, pass and end of turn, with the boards around it', () => {
+    const bs = getInitialBoardState('white')
+    useGameStore.getState().setBoardState(bs)
+    const rook = bs.pieces.find(p => p.id === 'white_rook_0_1')!
+    useGameStore.getState().movePiece(rook.id, getValidMoves(rook, bs)[0]!)
+    const afterMove = useGameStore.getState().boardState!
+    expect(useGameStore.getState().lastChangeOrigin).toBe('local')
+
+    const holder = afterMove.pieces.find(p => p.id === afterMove.ball.holderId)!
+    useGameStore.getState().passBall(getValidPasses(holder, afterMove)[0]!)
+    const afterPass = useGameStore.getState().boardState!
+    useGameStore.getState().endTurn()
+
+    expect(events.map(e => e.action)).toEqual(['move', 'pass', 'endTurn'])
+    expect(events[0]).toMatchObject({ previous: bs, boardState: afterMove })
+    expect(events[1]).toMatchObject({ previous: afterMove, boardState: afterPass })
+    expect(events[2]!.boardState).toBe(useGameStore.getState().boardState)
+  })
+
+  it('emits nothing for a rejected action', () => {
+    const bs = getInitialBoardState('white')
+    useGameStore.getState().setBoardState(bs)
+    useGameStore.getState().movePiece('does_not_exist', { x: 0, y: 2 })
+    useGameStore.getState().passBall({ x: 8, y: 11 })
+    expect(events).toEqual([])
+    expect(useGameStore.getState().lastChangeOrigin).toBe('projection')
+  })
+
+  it('fires the event after the store holds the new board, so a listener reads it', () => {
+    const seen: unknown[] = []
+    const off = onLocalMoveAccepted(e => seen.push(useGameStore.getState().boardState === e.boardState))
+    const bs = getInitialBoardState('white')
+    useGameStore.getState().setBoardState(bs)
+    useGameStore.getState().endTurn()
+    off()
+    expect(seen).toEqual([true])
+  })
+
+  it('stops notifying a listener once it unsubscribes', () => {
+    stop()
+    useGameStore.getState().setBoardState(getInitialBoardState('white'))
+    useGameStore.getState().endTurn()
+    expect(events).toEqual([])
+  })
+
+  it('marks reset() as its own origin', () => {
+    useGameStore.getState().reset()
+    expect(useGameStore.getState().lastChangeOrigin).toBe('reset')
   })
 })
 

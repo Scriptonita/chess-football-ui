@@ -70,6 +70,31 @@ hand-tuned for the webapp's grass and visibly wrong against the CrazyGames pitch
 `--ball-color` joins the contract in 0.10.0: the ball was a hardcoded sky blue, the same
 hue as `--pass-highlight`, while both apps defined a `--ball-color` nobody read.
 
+## Store: authority and the local move event
+
+`useGameStore` rejects every action (`movePiece`, `passBall`, `endTurn`) until the client
+declares who decides the match. `reset()` clears it again, so a new match cannot be played
+on before its owner is set:
+
+```ts
+const store = useGameStore.getState()
+store.reset()
+store.setBoardState(initialBoard)   // a board from outside: origin 'projection'
+store.setAuthority('local')         // guest training, the CrazyGames SPA, own moves in a duel
+```
+
+Save the player's moves from `onLocalMoveAccepted`, not from every `boardState` change.
+The bot's replay frames and a rival's moves also change `boardState` (through
+`setBoardState`), and must not be stored as the player's own:
+
+```ts
+useEffect(() => onLocalMoveAccepted(({ action, previous, boardState }) => save(boardState)), [])
+```
+
+`lastChangeOrigin` says where the current board came from: `local`, `projection` or `reset`.
+`resetTurn` is gone (0.11.0). It reset the turn by hand and missed the pass already used, so
+the engine's `applyEndTurn` is the only turn reset.
+
 ## Bot turn
 
 `useBotTurn` owns a bot's turn end to end — entry gates (turn, pending goal, match over),

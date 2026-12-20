@@ -13,7 +13,7 @@ const renderControls = (isMyTurn: boolean) =>
   )
 
 beforeEach(() => {
-  useGameStore.setState({ boardState: null, selectedPieceId: null, interactionMode: null })
+  useGameStore.setState({ boardState: null, selectedPieceId: null, interactionMode: null, authority: 'local' })
 })
 
 describe('GameControls', () => {

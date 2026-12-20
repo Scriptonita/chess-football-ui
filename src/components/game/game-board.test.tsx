@@ -42,7 +42,7 @@ const withI18n = (ui: React.ReactNode) => (
 )
 
 beforeEach(() => {
-  useGameStore.setState({ boardState: null, selectedPieceId: null, interactionMode: null })
+  useGameStore.setState({ boardState: null, selectedPieceId: null, interactionMode: null, authority: 'local' })
 })
 
 afterEach(() => {

@@ -15,15 +15,54 @@ export const DEFAULT_MAX_AP = 5
 
 const samePos = (a: Position, b: Position) => a.x === b.x && a.y === b.y
 
+/**
+ * Who decides the board (AD-5). `local`: the player's own actions are applied here
+ * (guest training, the CrazyGames SPA, one's own moves in a duel). Server authority
+ * (account training, Story 7.5) is not wired yet. Until a client sets one, the store
+ * rejects every action: after `reset()` nothing can be played on a board whose
+ * owner has not been declared.
+ */
+export type GameAuthority = 'local'
+
+/**
+ * Where the current board came from. `projection`: set from outside (load, bot
+ * replay, realtime, resync). `local`: an action of this player that the store
+ * accepted. `reset`: the store was emptied.
+ */
+export type BoardChangeOrigin = 'local' | 'projection' | 'reset'
+
+/** One accepted action of the local player: the only thing a client should save. */
+export interface LocalMoveAccepted {
+    action: 'move' | 'pass' | 'endTurn'
+    previous: BoardState
+    boardState: BoardState
+}
+
+const localMoveListeners = new Set<(event: LocalMoveAccepted) => void>()
+
+/**
+ * Subscribe to the player's accepted actions. Saving from here instead of from
+ * every `boardState` change keeps projected boards (the bot's replay frames, a
+ * rival's move) from being stored as the player's own. Returns the unsubscribe.
+ */
+export function onLocalMoveAccepted(listener: (event: LocalMoveAccepted) => void): () => void {
+    localMoveListeners.add(listener)
+    return () => { localMoveListeners.delete(listener) }
+}
+
 interface GameStore {
     boardState: BoardState | null
     selectedPieceId: string | null
     interactionMode: 'move' | 'pass' | null
+    authority: GameAuthority | null
+    lastChangeOrigin: BoardChangeOrigin
+    /** Install a board from outside: a load, the bot's replay, a rival's move. */
     setBoardState: (state: BoardState) => void
     setSelectedPieceId: (id: string | null) => void
     setInteractionMode: (mode: 'move' | 'pass' | null) => void
-    resetTurn: () => void
-    /** Return the store to its initial state. */
+    /** Declare who decides this match; actions are rejected until it is set. */
+    setAuthority: (authority: GameAuthority) => void
+    /** Return the store to its initial state, authority included. */
     reset: () => void
     movePiece: (pieceId: string, to: Position) => void
     passBall: (to: Position) => void
@@ -34,67 +73,73 @@ const INITIAL = {
     boardState: null,
     selectedPieceId: null,
     interactionMode: null,
-} satisfies Pick<GameStore, 'boardState' | 'selectedPieceId' | 'interactionMode'>
+    authority: null,
+    lastChangeOrigin: 'reset',
+} satisfies Pick<GameStore, 'boardState' | 'selectedPieceId' | 'interactionMode' | 'authority' | 'lastChangeOrigin'>
 
-export const useGameStore = create<GameStore>((set) => ({
-    ...INITIAL,
+export const useGameStore = create<GameStore>((set, get) => {
+    // Applies an action of the local player and, only if the store accepted it,
+    // tells the listeners once the new board is in place.
+    const act = (action: LocalMoveAccepted['action'], apply: (state: GameStore) => Partial<GameStore> | null) => {
+        const state = get()
+        if (state.authority !== 'local' || !state.boardState) return
+        const previous = state.boardState
+        const patch = apply(state)
+        if (!patch?.boardState) return
+        set({ ...patch, lastChangeOrigin: 'local' })
+        const event = { action, previous, boardState: patch.boardState }
+        for (const listener of [...localMoveListeners]) listener(event)
+    }
 
-    setBoardState: (state) => set({ boardState: state }),
-    setSelectedPieceId: (id) => set({ selectedPieceId: id }),
-    setInteractionMode: (mode) => set({ interactionMode: mode }),
+    return {
+        ...INITIAL,
 
-    /**
-     * The store is a module-global singleton, so a new match opens on the
-     * previous match's final board — which ended on a goal, and was therefore
-     * re-detected as a fresh goal (the bug behind webapp PR #42). Apps were
-     * each reaching for `useGameStore.setState({...})` by hand to work around
-     * it; this makes the intent explicit and keeps the shape in one place.
-     */
-    reset: () => set({ ...INITIAL }),
+        setBoardState: (state) => set({ boardState: state, lastChangeOrigin: 'projection' }),
+        setAuthority: (authority) => set({ authority }),
+        setSelectedPieceId: (id) => set({ selectedPieceId: id }),
+        setInteractionMode: (mode) => set({ interactionMode: mode }),
 
-    resetTurn: () => set((state) => {
-        if (!state.boardState) return state
-        return {
-            boardState: {
-                ...state.boardState,
-                actionPoints: state.boardState.maxActionPoints ?? DEFAULT_MAX_AP,
-                pieces: state.boardState.pieces.map(p => ({ ...p, hasMovedThisTurn: false })),
-            },
-        }
-    }),
+        /**
+         * The store is a module-global singleton, so a new match opens on the
+         * previous match's final board — which ended on a goal, and was therefore
+         * re-detected as a fresh goal (the bug behind webapp PR #42). Apps were
+         * each reaching for `useGameStore.setState({...})` by hand to work around
+         * it; this makes the intent explicit and keeps the shape in one place.
+         */
+        reset: () => set({ ...INITIAL }),
 
-    movePiece: (pieceId, to) => set((state) => {
-        if (!state.boardState || state.boardState.actionPoints <= 0) return state
-        const piece = state.boardState.pieces.find(p => p.id === pieceId)
-        if (!piece || piece.hasMovedThisTurn) return state
-        // The engine's applyMove does not validate, and this store is the last
-        // step before an app persists the board (multiplayer writes it to the
-        // DB for the rival). Only the side to move, only to a legal square.
-        if (piece.side !== state.boardState.turn) return state
-        if (!getValidMoves(piece, state.boardState).some(m => samePos(m, to))) return state
+        movePiece: (pieceId, to) => act('move', (state) => {
+            const board = state.boardState!
+            if (board.actionPoints <= 0) return null
+            const piece = board.pieces.find(p => p.id === pieceId)
+            if (!piece || piece.hasMovedThisTurn) return null
+            // The engine's applyMove does not validate, and this store is the last
+            // step before an app persists the board (multiplayer writes it to the
+            // DB for the rival). Only the side to move, only to a legal square.
+            if (piece.side !== board.turn) return null
+            if (!getValidMoves(piece, board).some(m => samePos(m, to))) return null
 
-        const { boardState } = applyMove(state.boardState, pieceId, to)
-        return { boardState, selectedPieceId: null, interactionMode: null }
-    }),
+            const { boardState } = applyMove(board, pieceId, to)
+            return { boardState, selectedPieceId: null, interactionMode: null }
+        }),
 
-    passBall: (to) => set((state) => {
-        if (!state.boardState || state.boardState.actionPoints <= 0 || !state.boardState.ball.holderId) return state
-        const holder = state.boardState.pieces.find(p => p.id === state.boardState!.ball.holderId)
-        if (!holder) return state
-        if (holder.side !== state.boardState.turn) return state
-        if (!getValidPasses(holder, state.boardState).some(m => samePos(m, to))) return state
+        passBall: (to) => act('pass', (state) => {
+            const board = state.boardState!
+            if (board.actionPoints <= 0 || !board.ball.holderId) return null
+            const holder = board.pieces.find(p => p.id === board.ball.holderId)
+            if (!holder) return null
+            if (holder.side !== board.turn) return null
+            if (!getValidPasses(holder, board).some(m => samePos(m, to))) return null
 
-        const { boardState, forcedTurnEnd } = applyPass(state.boardState, to)
-        const keepSelection = !forcedTurnEnd && boardState.ball.holderId
-        return {
-            boardState,
-            selectedPieceId: keepSelection ? boardState.ball.holderId : null,
-            interactionMode: keepSelection ? 'pass' : null,
-        }
-    }),
+            const { boardState, forcedTurnEnd } = applyPass(board, to)
+            const keepSelection = !forcedTurnEnd && boardState.ball.holderId
+            return {
+                boardState,
+                selectedPieceId: keepSelection ? boardState.ball.holderId : null,
+                interactionMode: keepSelection ? 'pass' : null,
+            }
+        }),
 
-    endTurn: () => set((state) => {
-        if (!state.boardState) return state
-        return { boardState: applyEndTurn(state.boardState) }
-    }),
-}))
+        endTurn: () => act('endTurn', (state) => ({ boardState: applyEndTurn(state.boardState!) })),
+    }
+})
