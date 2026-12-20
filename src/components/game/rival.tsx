@@ -26,8 +26,8 @@ export function botRivalView(bot: Pick<BotPersona, 'name' | 'difficulty' | 'desc
 /** «Bot · Principiante» or «Duelo en línea»: what kind of rival, in a few words. */
 function rivalKind(rival: RivalView, t: GameTranslator): string {
     return rival.kind === 'bot'
-        ? t('rival.kind.bot', { level: t(`rival.level.${rival.difficulty}`) })
-        : t('rival.kind.human')
+        ? t('rivalCard.kind.bot', { level: t(`rivalCard.level.${rival.difficulty}`) })
+        : t('rivalCard.kind.human')
 }
 
 /** A name that is blank shows as «Rival»; any name keeps its own direction. */
@@ -82,7 +82,7 @@ export function RivalDialog({ rival, open, onClose }: { rival: RivalView, open: 
                     onClick={onClose}
                     className="self-end h-11 px-4 rounded-md bg-bg-surface border border-border-subtle font-inter text-sm font-semibold text-fg-primary hover:bg-bg-surface-elevated focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent-green"
                 >
-                    {t('rival.close')}
+                    {t('rivalCard.close')}
                 </button>
             </div>
         </div>
@@ -107,7 +107,7 @@ export function RivalCard({ rival, className }: { rival: RivalView, className?: 
                 onClick={() => setOpen(true)}
                 aria-haspopup="dialog"
                 // «Ver ficha de Canterano. Bot · Principiante»: holds the visible text (WCAG 2.5.3).
-                aria-label={`${t('rival.viewCard', { name })}. ${kind}`}
+                aria-label={`${t('rivalCard.viewCard', { name })}. ${kind}`}
                 title={name}
                 className={cn(
                     'w-full h-12 min-w-0 flex items-center gap-2.5 px-3 rounded-xl text-left',
@@ -142,7 +142,7 @@ export function RivalInfoButton({ rival, label, className }: { rival: RivalView,
                 data-testid="rival-info"
                 onClick={() => setOpen(true)}
                 aria-haspopup="dialog"
-                aria-label={`${t('scoreboard.rival')} · ${t('rival.viewData')}`}
+                aria-label={`${t('scoreboard.rival')} · ${t('rivalCard.viewData')}`}
                 className={cn(
                     'min-w-11 min-h-11 -my-2 px-1.5 flex items-center justify-end gap-1 rounded-md',
                     'hover:bg-bg-surface-elevated focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent-green',

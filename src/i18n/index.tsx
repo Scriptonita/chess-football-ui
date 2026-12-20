@@ -44,11 +44,11 @@ const STATIC_I18N_KEYS = [
   'move',
   'offsideWarning',
   'pass',
-  'rival.close',
-  'rival.kind.bot',
-  'rival.kind.human',
-  'rival.viewCard',
-  'rival.viewData',
+  'rivalCard.close',
+  'rivalCard.kind.bot',
+  'rivalCard.kind.human',
+  'rivalCard.viewCard',
+  'rivalCard.viewData',
   'scoreboard.firstTo',
   'scoreboard.rival',
   'scoreboard.summary',
@@ -106,12 +106,12 @@ const HISTORY_LAST_I18N_KEYS: HistoryLastI18nKey[] = (['mine', 'rival'] as const
   (who) => HISTORY_TYPES.map((type) => `history.last.${who}.${type}` as HistoryLastI18nKey),
 )
 
-/** `rival.level.*` — one per bot difficulty the engine's catalog uses (`rival.tsx`). */
+/** `rivalCard.level.*` — one per bot difficulty the engine's catalog uses (`rival.tsx`). */
 const RIVAL_LEVELS = ['beginner', 'intermediate', 'advanced', 'expert', 'legendary'] as const satisfies readonly BotPersona['difficulty'][]
 const RIVAL_LEVELS_COVER_ENGINE: [Exclude<BotPersona['difficulty'], (typeof RIVAL_LEVELS)[number]>] extends [never] ? true : never = true
 void RIVAL_LEVELS_COVER_ENGINE
-type RivalLevelI18nKey = `rival.level.${(typeof RIVAL_LEVELS)[number]}`
-const RIVAL_LEVEL_I18N_KEYS: RivalLevelI18nKey[] = RIVAL_LEVELS.map((level) => `rival.level.${level}` as RivalLevelI18nKey)
+type RivalLevelI18nKey = `rivalCard.level.${(typeof RIVAL_LEVELS)[number]}`
+const RIVAL_LEVEL_I18N_KEYS: RivalLevelI18nKey[] = RIVAL_LEVELS.map((level) => `rivalCard.level.${level}` as RivalLevelI18nKey)
 
 /** Union of every `game`-namespace key the package reads. */
 export type GameI18nKey = (typeof STATIC_I18N_KEYS)[number] | PieceI18nKey | EventToastI18nKey | HistoryLastI18nKey | RivalLevelI18nKey

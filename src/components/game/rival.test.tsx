@@ -69,8 +69,8 @@ describe('RivalCard and its dialog', () => {
         render(withI18n(<RivalCard rival={bot} />))
         const card = screen.getByTestId('rival-card')
         expect(card).toHaveTextContent(STARTER_BOT.name)
-        expect(card).toHaveTextContent('rival.kind.bot(rival.level.beginner)')
-        expect(card).toHaveAccessibleName(`rival.viewCard(${STARTER_BOT.name}). rival.kind.bot(rival.level.beginner)`)
+        expect(card).toHaveTextContent('rivalCard.kind.bot(rivalCard.level.beginner)')
+        expect(card).toHaveAccessibleName(`rivalCard.viewCard(${STARTER_BOT.name}). rivalCard.kind.bot(rivalCard.level.beginner)`)
         expect(card.className).toMatch(/(?:^|\s)h-12(?:\s|$)/)
     })
 
@@ -80,7 +80,7 @@ describe('RivalCard and its dialog', () => {
         card.focus()
         fireEvent.click(card)
         const dialog = screen.getByRole('dialog', { name: STARTER_BOT.name })
-        expect(dialog).toHaveTextContent('rival.kind.bot(rival.level.beginner)')
+        expect(dialog).toHaveTextContent('rivalCard.kind.bot(rivalCard.level.beginner)')
         expect(dialog).toHaveTextContent(STARTER_BOT.description)
         expect(dialog).not.toHaveTextContent(/rival\.headToHead|trophy/)
 
@@ -92,7 +92,7 @@ describe('RivalCard and its dialog', () => {
     it('closes with its button and with a press outside', () => {
         render(withI18n(<RivalCard rival={bot} />))
         fireEvent.click(screen.getByTestId('rival-card'))
-        fireEvent.click(screen.getByRole('button', { name: 'rival.close' }))
+        fireEvent.click(screen.getByRole('button', { name: 'rivalCard.close' }))
         expect(screen.queryByRole('dialog')).toBeNull()
 
         fireEvent.click(screen.getByTestId('rival-card'))
@@ -109,7 +109,7 @@ describe('RivalCard and its dialog', () => {
         const title = screen.getByRole('heading', { name: LONG })
         expect(title).toHaveAttribute('dir', 'auto')
         expect(title.className).toContain('[overflow-wrap:anywhere]')
-        expect(screen.getByRole('dialog')).toHaveTextContent('rival.kind.human')
+        expect(screen.getByRole('dialog')).toHaveTextContent('rivalCard.kind.human')
     })
 
     it('names a blank rival «Rival»', () => {
@@ -131,7 +131,7 @@ describe('the rival in a match', () => {
             const { unmount } = renderMatch()
             resize(w, h)
             expect(screen.queryByTestId('rival-card')).toBeNull()
-            const info = screen.getByRole('button', { name: 'scoreboard.rival · rival.viewData' })
+            const info = screen.getByRole('button', { name: 'scoreboard.rival · rivalCard.viewData' })
             expect(info.className).toMatch(/\bmin-w-11\b/)
             expect(info.className).toMatch(/\bmin-h-11\b/)
 

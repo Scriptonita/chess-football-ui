@@ -176,9 +176,9 @@ Who the player faces, without taking room from the board (Story 8.3, RI-36, UX-D
   and in the dialog). A blank name reads «Rival». Rotating between compact and not adds
   or drops the card without remounting the panel.
 
-New `game` keys: `rival.viewCard` (`{name}`), `rival.viewData`, `rival.kind.bot`
-(`{level}`), `rival.kind.human`, `rival.close` and
-`rival.level.{beginner,intermediate,advanced,expert,legendary}` (every difficulty the
+New `game` keys: `rivalCard.viewCard` (`{name}`), `rivalCard.viewData`, `rivalCard.kind.bot`
+(`{level}`), `rivalCard.kind.human`, `rivalCard.close` and
+`rivalCard.level.{beginner,intermediate,advanced,expert,legendary}` (every difficulty the
 engine's catalog uses: a new one fails to compile in `i18n/index.tsx`).
 
 ### Retired in 0.11.0
