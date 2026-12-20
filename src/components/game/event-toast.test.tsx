@@ -34,7 +34,7 @@ afterEach(() => {
 
 describe('EventToast', () => {
   it('announces the toast politely', () => {
-    withLastMove('interception')
+    withLastMove('tackle')
     render(<EventToast />)
     const region = screen.getByRole('status')
     expect(region).toHaveAttribute('aria-live', 'polite')
@@ -46,10 +46,17 @@ describe('EventToast', () => {
     expect(screen.getByText('eventToast.goal')).toBeInTheDocument()
   })
 
-  it.each(['interception', 'offside', 'tackle'] as const)('toasts %s', (type) => {
+  it('toasts a tackle', () => {
+    withLastMove('tackle')
+    render(<EventToast />)
+    expect(screen.getByText('eventToast.tackle')).toBeInTheDocument()
+  })
+
+  // Story 8.7: the panel's notice tells them, until the next action.
+  it.each(['interception', 'offside'] as const)('leaves %s to the match notice', (type) => {
     withLastMove(type)
     render(<EventToast />)
-    expect(screen.getByText(`eventToast.${type}`)).toBeInTheDocument()
+    expect(screen.getByRole('status')).toBeEmptyDOMElement()
   })
 
   it('stays silent for an ordinary move', () => {
@@ -64,8 +71,8 @@ describe('EventToast', () => {
     render(<EventToast />)
     expect(screen.getByText('eventToast.tackle')).toBeInTheDocument()
 
-    act(() => withLastMove('offside', 10))
-    expect(screen.getByText('eventToast.offside')).toBeInTheDocument()
+    act(() => withLastMove('goal', 10))
+    expect(screen.getByText('eventToast.goal')).toBeInTheDocument()
     act(() => vi.advanceTimersByTime(2500))
     const restored = JSON.parse(JSON.stringify(useGameStore.getState().boardState)) as BoardState
     act(() => useGameStore.setState({ boardState: restored }))

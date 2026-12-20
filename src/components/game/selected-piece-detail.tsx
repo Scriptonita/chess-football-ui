@@ -151,3 +151,49 @@ export function SelectedPieceDetail({ isMyTurn, className }: SelectedPieceDetail
         </div>
     )
 }
+
+interface MatchNoticeCardProps {
+    /** «Caballo · C5»: the piece the notice is about and its square. */
+    line: string
+    /** What happened, and what it changes. */
+    text: string
+    pieceType: PieceType
+    side: 'white' | 'black'
+    className?: string
+}
+
+/**
+ * A match notice in the selection's place (RI-40, UX-DR-I5): what changed the
+ * possession or the turn, «Caballo · C5» over «Interceptaste el pase rival. Ahora
+ * juegas tú.». The same height as the selection card, so it never moves the panel.
+ * Announced by the panel's own live region, once: this card is only what is seen.
+ */
+export function MatchNoticeCard({ line, text, pieceType, side, className }: MatchNoticeCardProps) {
+    const Icon = PIECE_ICON[pieceType] ?? ShieldQuestion
+    return (
+        <div
+            data-testid="match-notice"
+            className={cn('rounded-xl bg-bg-surface border border-warning/50', CARD, DETAIL_HEIGHT, className)}
+        >
+            <div className="flex items-center gap-3 min-w-0">
+                <div
+                    aria-hidden="true"
+                    className={cn(
+                        'w-10 h-10 shrink-0 rounded-full flex items-center justify-center',
+                        side === 'white' ? 'bg-white text-black' : 'bg-fg-primary/90 text-bg-primary',
+                    )}
+                >
+                    <Icon size={22} strokeWidth={1.75} aria-hidden="true" />
+                </div>
+                <div className="flex flex-col min-w-0 flex-1 gap-1">
+                    <span data-testid="match-notice-line" className="font-anton text-base text-fg-primary leading-none uppercase tracking-[0.5px] truncate">
+                        {line}
+                    </span>
+                    <span data-testid="match-notice-text" className="font-inter text-xs leading-snug text-fg-secondary line-clamp-2">
+                        {text}
+                    </span>
+                </div>
+            </div>
+        </div>
+    )
+}

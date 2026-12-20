@@ -243,6 +243,30 @@ is when the player expects to pass.
 
 New `game` keys: `passUsed.passed`, `passUsed.passedAndMoved` and `square.passUsed`.
 
+### Match notices (0.11.0)
+
+Story 8.7 (RI-39): an event that changes the turn or binds the next one is told next to
+the turn, in words, not by a floating banner.
+
+- `deriveMatchNotice(prev, next)` reads two boards and returns the event between them:
+  `interception` (who cut the pass, on which square; the turn changes), `offside` (who
+  committed it, from which square; the rival king gets the ball), `kingMustPass` (said
+  only as that side's turn begins with its king on the ball) or `kingReleased` (the king
+  did not pass in time and let the ball go). Ordinary moves give `null`.
+- `useMatchNotice()` keeps the notice of the store board until the next action
+  (`isNextAction`: the turn, the turn number or the last history entry changes).
+  Selecting a piece or switching move/pass does not dismiss it.
+- `MatchPanel` shows it in the card slot while nothing is selected (`MatchNoticeCard`:
+  «Caballo · C5» and the sentence) and, in the compact layout, in the `TurnStatus` row
+  (`turn-notice`). One polite `role="status"` region (`match-notice-status`) announces
+  it once; focus does not move and nothing asks for confirmation.
+- `describeMatchNotice(notice, t, userSide, rivalName)` picks the `mine` or `rival`
+  sentence; with no user side (a spectator) it uses the `rival` ones.
+- `EventToast` keeps goal and tackle only: interception and offside are the notice's.
+
+New `game` keys: `notice.{interception,offside,kingMustPass,kingReleased}.{mine,rival}`
+(`{name}`, `{square}`). Gone: `eventToast.interception` and `eventToast.offside`.
+
 ### Retired in 0.11.0
 
 `Scoreboard`, `MiniScoreboard`, `PlayerIdentity`, `TurnBanner`, `ActionPoints`,

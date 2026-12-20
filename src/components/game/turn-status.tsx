@@ -11,6 +11,11 @@ interface TurnStatusProps {
     error?: string | null
     /** The king holds the ball and must release it this turn: a crown joins the AP. */
     kingMustRelease?: boolean
+    /**
+     * A match notice shown in the turn's place where the panel has no card (compact).
+     * Seen only: the panel says it in its own live region, and the turn keeps its own.
+     */
+    notice?: string | null
     className?: string
 }
 
@@ -19,7 +24,7 @@ interface TurnStatusProps {
  * «⚡ 4/5 PA», or the rival's turn. It is the live region that announces whose turn
  * it is, so it stays mounted; the action points only show on the player's turn.
  */
-export function TurnStatus({ isMyTurn, waitingLabel, error, kingMustRelease = false, className }: TurnStatusProps) {
+export function TurnStatus({ isMyTurn, waitingLabel, error, kingMustRelease = false, notice, className }: TurnStatusProps) {
     const t = useGameT()
     const boardState = useGameStore(s => s.boardState)
     if (!boardState) return null
@@ -39,10 +44,19 @@ export function TurnStatus({ isMyTurn, waitingLabel, error, kingMustRelease = fa
                 aria-atomic="true"
                 data-tone={failed ? 'danger' : undefined}
                 title={failed ? error : undefined}
-                className={cn('font-inter text-sm font-semibold truncate', isMyTurn ? 'text-accent-green' : failed ? 'text-danger' : 'text-fg-muted')}
+                className={cn(
+                    'font-inter text-sm font-semibold truncate',
+                    isMyTurn ? 'text-accent-green' : failed ? 'text-danger' : 'text-fg-muted',
+                    notice && 'sr-only',
+                )}
             >
                 {label}
             </span>
+            {notice && (
+                <span aria-hidden="true" data-testid="turn-notice" title={notice} className="font-inter text-sm font-semibold truncate min-w-0 text-warning">
+                    {notice}
+                </span>
+            )}
             {isMyTurn && (
                 <span
                     role="img"

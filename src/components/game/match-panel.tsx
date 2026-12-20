@@ -13,7 +13,8 @@ import { Football } from './football'
 import { useGameLayout, useIsomorphicLayoutEffect } from './game-layout'
 import { KeyboardShortcutsButton } from './keyboard-shortcuts'
 import { MoveHistory } from './move-history'
-import { SelectedPieceDetail } from './selected-piece-detail'
+import { MatchNoticeCard, SelectedPieceDetail } from './selected-piece-detail'
+import { describeMatchNotice, useMatchNotice } from '../../hooks/use-match-notice'
 import { TurnStatus } from './turn-status'
 import { RivalCard, type RivalView } from './rival'
 
@@ -78,6 +79,10 @@ export function MatchPanel({
     const t = useGameT()
     const gameLayout = useGameLayout()
     const compact = gameLayout?.layout.compact ?? false
+    // What changed the possession or the turn (Story 8.7), until the next action.
+    const notice = useMatchNotice()
+    const noticeView = notice ? describeMatchNotice(notice, t, userSide, rivalName) : null
+    const selectedPieceId = useGameStore(s => s.selectedPieceId)
     // The layout decides whether the card fits; it only needs to know there is one.
     const setRivalCard = gameLayout?.setRivalCard
     const hasRival = !!rival
@@ -160,8 +165,20 @@ export function MatchPanel({
 
             {/* The turn row stays in sight while the history is open: it is the live region
                 that says whose turn it is. */}
-            <TurnStatus isMyTurn={isMyTurn} kingMustRelease={kingMustRelease} waitingLabel={waitingLabel} error={turnError} />
+            <TurnStatus
+                isMyTurn={isMyTurn}
+                kingMustRelease={kingMustRelease}
+                waitingLabel={waitingLabel}
+                error={turnError}
+                // With no card (compact), the notice is seen in the turn's place.
+                notice={compact ? noticeView?.text : null}
+            />
             <RivalActions userSide={userSide} rivalName={rivalName} />
+            {/* The notice, said once as it comes, without moving the focus or asking
+                anything; a selection or a mode does not end it, the next action does. */}
+            <span className="sr-only" role="status" aria-live="polite" aria-atomic="true" data-testid="match-notice-status">
+                {noticeView?.text ?? ''}
+            </span>
 
             <div className="relative">
                 {/* Under the open history these controls are out of reach of the keyboard
@@ -169,7 +186,11 @@ export function MatchPanel({
                 <div className="flex flex-col gap-3" inert={historyOpen}>
                     {/* The selection and the ball in one message (Story 8.4): the board's
                         toolbar is off in a match, and its ball-holder chip said it twice. */}
-                    {!compact && <SelectedPieceDetail isMyTurn={isMyTurn} />}
+                    {!compact && (noticeView && notice && !selectedPieceId
+                        // In the selection's place while nothing is selected: a piece
+                        // selected shows itself, and the notice comes back after.
+                        ? <MatchNoticeCard line={noticeView.line} text={noticeView.text} pieceType={notice.pieceType} side={noticeView.pieceSide} />
+                        : <SelectedPieceDetail isMyTurn={isMyTurn} />)}
                     <ModeGroup isMyTurn={isMyTurn} />
                     <div className="pt-2">
                         {/* One button whatever it offers, and aria-disabled rather than
