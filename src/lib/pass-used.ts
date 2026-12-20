@@ -18,5 +18,16 @@ export function passUsedReason(piece: Piece | null | undefined, boardState: Boar
     return piece.hasMovedThisTurn ? 'passedAndMoved' : 'passed'
 }
 
+/**
+ * The reason to say out loud: only for the piece that has the ball, with AP left to
+ * spend, which is when the player expects to pass. A piece that passed and no longer
+ * has the ball could not pass anyway; its square still says «pase ya usado». The
+ * board and the panel ask the same question, so every route says the same.
+ */
+export function passUsedReasonToExplain(piece: Piece | null | undefined, boardState: BoardState | null | undefined): PassUsedReason | null {
+    if (!piece || !boardState || boardState.ball.holderId !== piece.id || boardState.actionPoints <= 0) return null
+    return passUsedReason(piece, boardState)
+}
+
 /** How long the board says why a piece has no pass, before it leaves the squares free. */
 export const PASS_USED_REASON_MS = 4000

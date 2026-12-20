@@ -7,7 +7,7 @@ import { useGameT, type GameTranslator } from '../../i18n'
 import { cn } from '../../lib/utils'
 import { isModalOpen } from '../../lib/use-dialog-a11y'
 import { newHistoryEntries } from '../../lib/history-diff'
-import { passUsedReason } from '../../lib/pass-used'
+import { passUsedReasonToExplain } from '../../lib/pass-used'
 import { Button } from '../ui/button'
 import { Football } from './football'
 import { useGameLayout, useIsomorphicLayoutEffect } from './game-layout'
@@ -306,9 +306,10 @@ function ModeGroup({ isMyTurn }: { isMyTurn: boolean }) {
     const playable = isMyTurn && !!piece && !!boardState && ap > 0 && piece.side === boardState.turn
     const canMove = playable && !piece.hasMovedThisTurn && getValidMoves(piece, boardState).length > 0
     const canPass = playable && boardState.ball.holderId === piece.id && getValidPasses(piece, boardState).length > 0
-    // A pass already used (RI-38): the button stays reachable, by pointer, touch and
-    // keyboard, and pressing it says why on the board instead of doing nothing.
-    const passUsed = playable && !canPass && !!passUsedReason(piece, boardState)
+    // A pass already used by the piece with the ball (RI-38): the button stays
+    // reachable, by pointer, touch and keyboard, and pressing it says why on the board
+    // instead of doing nothing. The board asks the same question.
+    const passUsed = playable && !canPass && !!passUsedReasonToExplain(piece, boardState)
 
     const toggle = (next: 'move' | 'pass') => setMode(mode === next ? null : next)
     const base = 'flex items-center justify-center gap-2 h-11 rounded-md border font-inter text-sm font-semibold transition-colors duration-150 motion-reduce:transition-none focus-visible:outline-none focus-visible:ring-2 disabled:opacity-40'
@@ -333,9 +334,12 @@ function ModeGroup({ isMyTurn }: { isMyTurn: boolean }) {
                 aria-disabled={passUsed || undefined}
                 data-pass-used={passUsed || undefined}
                 aria-pressed={canPass && mode === 'pass'}
-                className={cn(base, 'focus-visible:ring-pass-highlight text-pass-highlight', passUsed && 'opacity-40', canPass && mode === 'pass'
+                className={cn(base, 'focus-visible:ring-pass-highlight text-pass-highlight', canPass && mode === 'pass'
                     ? 'bg-pass-highlight/10 border-pass-highlight'
-                    : 'bg-bg-surface border-border-subtle hover:bg-pass-highlight/5')}
+                    : passUsed
+                        // Looks as off as a disabled button: it explains, it does not act.
+                        ? 'opacity-40 cursor-not-allowed bg-bg-surface border-border-subtle'
+                        : 'bg-bg-surface border-border-subtle hover:bg-pass-highlight/5')}
             >
                 <span className="w-4 h-4 inline-flex" aria-hidden="true"><Football /></span>{t('pass')}
             </button>

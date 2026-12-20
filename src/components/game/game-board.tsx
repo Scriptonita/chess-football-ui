@@ -3,7 +3,7 @@ import { useShallow } from 'zustand/react/shallow'
 import { getValidMoves, getValidPasses, getPath, isInEnemyArea } from '@scriptonita/chess-football-engine'
 import { cn } from '../../lib/utils'
 import { newHistoryEntries } from '../../lib/history-diff'
-import { passUsedReason, PASS_USED_REASON_MS } from '../../lib/pass-used'
+import { passUsedReason, passUsedReasonToExplain, PASS_USED_REASON_MS } from '../../lib/pass-used'
 import { motion, AnimatePresence, useReducedMotion } from 'framer-motion'
 import type { Target, Transition } from 'framer-motion'
 import GamePiece from './game-piece'
@@ -233,23 +233,26 @@ export default function GameBoard({ userSide, showCoordinates = false, keyboardN
         return []
     }, [boardState, selectedPieceId, interactionMode, userSide])
 
-    // RI-38 (Story 8.6): a piece of the player's that already passed this turn is
-    // offered no pass, and the board says why, next to it. Said when it is selected
-    // and again at each try to pass with it (the panel's Pass, the P key, a tap):
-    // the same words whatever the way, and the board does not change. The bubble
-    // stays a few seconds, then leaves the squares under it to the moves it may
-    // still have.
+    // RI-38 (Story 8.6): the player's piece that has the ball but already passed this
+    // turn is offered no pass, and the board says why, next to it. Said when it is
+    // selected and again at each try to pass with it (the panel's Pass, by pointer,
+    // touch or keyboard; the P key): the same words whatever the way, and the board
+    // does not change. The bubble stays a few seconds, then leaves the squares under
+    // it to the moves the piece may still have.
     const selectedPiece = boardState?.pieces.find(p => p.id === selectedPieceId)
     const passReason = !replay && selectedPiece && (userSide === null || selectedPiece.side === userSide)
-        ? passUsedReason(selectedPiece, boardState)
+        ? passUsedReasonToExplain(selectedPiece, boardState)
         : null
     const [reasonOpen, setReasonOpen] = useState(false)
+    // Each showing is news for a screen reader, even with the same words as the last.
+    const [reasonShown, setReasonShown] = useState(0)
     useEffect(() => {
         if (!passReason) {
             setReasonOpen(false)
             return
         }
         setReasonOpen(true)
+        setReasonShown(n => n + 1)
         const id = setTimeout(() => setReasonOpen(false), PASS_USED_REASON_MS)
         return () => clearTimeout(id)
     }, [passReason, selectedPieceId, passUsedNudge])
@@ -452,8 +455,9 @@ export default function GameBoard({ userSide, showCoordinates = false, keyboardN
                     passBall(disambiguateAt)
                     setDisambiguateAt(null)
                     gridRef.current?.focus()
-                } else if (passReason) {
-                    // A pass the piece no longer has: said again, nothing spent.
+                } else if (passReason && !e.repeat) {
+                    // A pass the piece no longer has: said again, nothing spent. A key
+                    // held down says it once.
                     nudgePassUsed()
                 }
                 break
@@ -603,7 +607,7 @@ export default function GameBoard({ userSide, showCoordinates = false, keyboardN
                                 aria-label={t('square.chooseIntent', { square: squareName({ x, y }) })}
                                 data-testid="intent-popover"
                                 className={cn(
-                                    "absolute z-50 flex gap-1 bg-bg-secondary border border-border-subtle rounded-md p-1 shadow-xl pointer-events-auto whitespace-nowrap",
+                                    "absolute z-[60] flex gap-1 bg-bg-secondary border border-border-subtle rounded-md p-1 shadow-xl pointer-events-auto whitespace-nowrap",
                                     // Centred on the square, above it (below on the top row); the
                                     // layout effect then slides it inside the board, which clips
                                     // (`overflow-hidden`, for its rounded corners).
@@ -646,7 +650,7 @@ export default function GameBoard({ userSide, showCoordinates = false, keyboardN
                                 aria-hidden="true"
                                 data-testid="pass-used-reason"
                                 className={cn(
-                                    "absolute z-40 w-max max-w-[15rem] pointer-events-none rounded-md border border-pass-highlight/60 bg-bg-secondary px-2 py-1 shadow-xl",
+                                    "absolute z-[60] w-max max-w-[15rem] pointer-events-none rounded-md border border-pass-highlight/60 bg-bg-secondary px-2 py-1 shadow-xl",
                                     "font-inter text-xs leading-snug text-text-primary text-center whitespace-normal",
                                     "left-1/2 -translate-x-1/2",
                                     (reasonPlace.at === reasonAt ? reasonPlace.below : y === ROWS - 1) ? "top-full mt-1" : "bottom-full mb-1",
@@ -730,9 +734,9 @@ export default function GameBoard({ userSide, showCoordinates = false, keyboardN
                     {choiceOpen && disambiguateAt ? t('square.chooseIntent', { square: squareName(disambiguateAt) }) : ''}
                 </p>
                 {/* Why the selected piece has no pass, said on selection and at each try.
-                    A no-break space on every other try makes the same words news again. */}
+                    A no-break space on every other showing makes the same words news again. */}
                 <p className="sr-only" role="status" aria-live="polite" data-testid="pass-used-status">
-                    {reasonAt ? `${reasonText}${passUsedNudge % 2 ? '\u00a0' : ''}` : ''}
+                    {reasonAt ? `${reasonText}${reasonShown % 2 ? '' : '\u00a0'}` : ''}
                 </p>
 
                 {/* Turf grain + stadium light: decorative, click-through. */}
@@ -835,6 +839,8 @@ export default function GameBoard({ userSide, showCoordinates = false, keyboardN
                                     top: 0,
                                     width: `${100 / COLS}%`,
                                     height: `${100 / ROWS}%`,
+                                    // Under the move-or-pass choice and the reason a pass is
+                                    // used (z-[60]): a ball beside them must not cover them.
                                     zIndex: 50,
                                     willChange: 'transform',
                                 }}
@@ -965,6 +971,9 @@ function useInsidePitch(ref: React.RefObject<HTMLDivElement | null>, at: Positio
         if (typeof ResizeObserver === 'undefined') return
         const ro = new ResizeObserver(measure)
         ro.observe(pitch)
+        // The bubble too: once capped to the pitch it may wrap onto more lines, and
+        // the side it opens on must be chosen with its final height.
+        ro.observe(el)
         return () => ro.disconnect()
     }, [at, layoutCell])
     return place

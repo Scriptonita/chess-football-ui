@@ -49,6 +49,13 @@ describe('GameHints', () => {
         expect(shown()).toBe('hasBall')
     })
 
+    it('does not explain passing to a holder that already passed: it has no rings (8.6)', () => {
+        setup(['start'])
+        const passed = { ...board, pieces: board.pieces.map(p => (p.id === holder.id ? { ...p, passUsedOnTurn: board.turnNumber ?? 1 } : p)) }
+        act(() => { useGameStore.setState({ boardState: passed, selectedPieceId: holder.id }) })
+        expect(shown()).toBe('selectPiece')
+    })
+
     it('warns on the last action point', () => {
         setup(['start'])
         act(() => { useGameStore.setState({ boardState: { ...board, actionPoints: 1 } }) })

@@ -338,6 +338,8 @@ describe('GameBoard on a real position — a pass already used is explained, not
   }
   const select = (id: string) => fireEvent.click(document.querySelector(`[data-piece-id="${id}"]`)!.firstElementChild!)
   const status = () => screen.getByTestId('pass-used-status').textContent
+  const offeredPasses = () => screen.getAllByRole('gridcell')
+    .filter(c => /square\.(passTarget|moveOrPassTarget)/.test(c.getAttribute('aria-label')!)).length
 
   beforeEach(() => {
     vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] })
@@ -353,7 +355,15 @@ describe('GameBoard on a real position — a pass already used is explained, not
     expect(screen.getByTestId('pass-used-reason')).toHaveTextContent('passUsed.passedAndMoved')
     expect(status()).toBe('passUsed.passedAndMoved')
     expect(document.querySelectorAll('[data-testid="pass-marker"], [data-testid="move-marker"]')).toHaveLength(0)
+    // Not even to a teammate's square, where a pass is offered by its name, not a marker.
+    expect(offeredPasses()).toBe(0)
     expect(cellAt(store().boardState!.pieces.find(p => p.id === queen)!.pos).getAttribute('aria-label')).toContain('square.passUsed')
+  })
+
+  it('offers passes to a holder that has not passed (the control of the above)', () => {
+    renderBoard()
+    selectHolder()
+    expect(offeredPasses()).toBeGreaterThan(0)
   })
 
   it('keeps the moves it still has: passed only, said as soon as the ball comes back', () => {
@@ -365,10 +375,19 @@ describe('GameBoard on a real position — a pass already used is explained, not
     expect(screen.getByTestId('pass-used-reason')).toHaveTextContent('passUsed.passed')
     expect(screen.getAllByTestId('move-marker').length).toBeGreaterThan(0)
     expect(screen.queryAllByTestId('pass-marker')).toHaveLength(0)
-    // The other pieces keep theirs: the rook that passed back has passed too, a knight has not.
-    select('white_knight_2_4')
+    expect(offeredPasses()).toBe(0)
+    // The rook that passed back has passed too: its square says so, but without the
+    // ball it could not pass anyway, so selecting it explains nothing.
+    const rook = cellAt({ x: 0, y: 5 })
+    expect(rook.getAttribute('aria-label')).toContain('square.passUsed')
+    select('white_rook_0_1')
+    expect(store().selectedPieceId).toBe('white_rook_0_1')
     expect(screen.queryByTestId('pass-used-reason')).toBeNull()
     expect(status()).toBe('')
+    // A knight has not passed: nothing either, and its moves are there.
+    select('white_knight_2_4')
+    expect(screen.queryByTestId('pass-used-reason')).toBeNull()
+    expect(screen.getAllByTestId('move-marker').length).toBeGreaterThan(0)
   })
 
   it('leaves the squares after a while, and says it again at each try with P: nothing spent', () => {
@@ -377,6 +396,8 @@ describe('GameBoard on a real position — a pass already used is explained, not
     select(queen)
     act(() => { vi.advanceTimersByTime(4_000) })
     expect(screen.queryByTestId('pass-used-reason')).toBeNull()
+    // Gone from the live region too: nothing is said after it leaves.
+    expect(status()).toBe('')
     const before = board()
     const grid = screen.getByRole('grid')
     fireEvent.keyDown(grid, { key: 'p' })
@@ -387,10 +408,38 @@ describe('GameBoard on a real position — a pass already used is explained, not
     fireEvent.keyDown(grid, { key: 'P' })
     expect(status()).toBe('passUsed.passedAndMoved')
     expect(store().passUsedNudge).toBe(2)
-    // Cmd+P is the browser's.
+    // Cmd+P is the browser's, and a key held down says it once.
     fireEvent.keyDown(grid, { key: 'p', metaKey: true })
+    fireEvent.keyDown(grid, { key: 'p', repeat: true })
     expect(store().passUsedNudge).toBe(2)
     expect(board()).toBe(before)
+    // Each try gives the bubble its whole time again.
+    act(() => { vi.advanceTimersByTime(3_999) })
+    fireEvent.keyDown(grid, { key: 'p' })
+    act(() => { vi.advanceTimersByTime(3_999) })
+    expect(screen.getByTestId('pass-used-reason')).toBeInTheDocument()
+  })
+
+  it('says it again when the piece is selected again, after it left', () => {
+    const queen = passedAndMoved()
+    renderBoard()
+    select(queen)
+    act(() => { vi.advanceTimersByTime(4_000) })
+    fireEvent.keyDown(screen.getByRole('grid'), { key: 'Escape' })
+    expect(store().selectedPieceId).toBeNull()
+    select(queen)
+    expect(screen.getByTestId('pass-used-reason')).toHaveTextContent('passUsed.passedAndMoved')
+    // News again for a screen reader: not the very same text as the first time.
+    expect(status()).toBe('passUsed.passedAndMoved\u00a0')
+  })
+
+  it('explains nothing with no AP left', () => {
+    const queen = passedAndMoved()
+    useGameStore.setState({ boardState: { ...board(), actionPoints: 0 }, selectedPieceId: queen })
+    renderBoard()
+    expect(screen.queryByTestId('pass-used-reason')).toBeNull()
+    fireEvent.keyDown(screen.getByRole('grid'), { key: 'p' })
+    expect(store().passUsedNudge).toBe(0)
   })
 
   it('says nothing for a piece that has not passed, and nothing of the rival\'s pieces', () => {
@@ -410,6 +459,17 @@ describe('GameBoard on a real position — a pass already used is explained, not
     renderBoard('white')
     expect(screen.queryByTestId('pass-used-reason')).toBeNull()
     expect(status()).toBe('')
+    const at = board().pieces.find(p => p.id === queen)!.pos
+    expect(cellAt(at).getAttribute('aria-label')).not.toContain('square.passUsed')
+  })
+
+  it('with no side of its own (both sides on one screen) says it for the side to play', () => {
+    passedAndMoved('black')
+    const queen = board().ball.holderId!
+    useGameStore.setState({ selectedPieceId: queen })
+    render(<GameI18nProvider t={t}><GameBoard userSide={null} /></GameI18nProvider>)
+    expect(screen.getByTestId('pass-used-reason')).toHaveTextContent('passUsed.passedAndMoved')
+    expect(cellAt(board().pieces.find(p => p.id === queen)!.pos).getAttribute('aria-label')).toContain('square.passUsed')
   })
 
   it('works the same on the black side', () => {

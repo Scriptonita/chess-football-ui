@@ -1,7 +1,7 @@
 import { describe, it, expect } from 'vitest'
 import { applyPass, getValidPasses, type BoardState, type Piece } from '@scriptonita/chess-football-engine'
 import { getInitialBoardState } from '../store/use-game-store'
-import { passUsedReason } from './pass-used'
+import { passUsedReason, passUsedReasonToExplain } from './pass-used'
 
 const withPiece = (board: BoardState, id: string, over: Partial<Piece>): BoardState => ({
     ...board,
@@ -40,5 +40,21 @@ describe('passUsedReason', () => {
         expect(passUsedReason(piece(rivals, queen), rivals)).toBeNull()
         expect(passUsedReason(undefined, start)).toBeNull()
         expect(passUsedReason(piece(start, queen), null)).toBeNull()
+    })
+})
+
+describe('passUsedReasonToExplain', () => {
+    const start = getInitialBoardState('white')
+    const queen = start.ball.holderId!
+    const passed = withPiece(start, queen, { passUsedOnTurn: start.turnNumber ?? 1 })
+
+    it('explains only for the piece with the ball, with AP left', () => {
+        expect(passUsedReasonToExplain(piece(passed, queen), passed)).toBe('passed')
+        const noBall = { ...passed, ball: { ...passed.ball, holderId: null } }
+        expect(passUsedReasonToExplain(piece(noBall, queen), noBall)).toBeNull()
+        const noAp = { ...passed, actionPoints: 0 }
+        expect(passUsedReasonToExplain(piece(noAp, queen), noAp)).toBeNull()
+        expect(passUsedReasonToExplain(piece(start, queen), start)).toBeNull()
+        expect(passUsedReasonToExplain(undefined, passed)).toBeNull()
     })
 })

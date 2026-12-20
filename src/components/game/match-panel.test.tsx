@@ -229,10 +229,25 @@ describe('MatchPanel — actions', () => {
         expect(pass).toBeEnabled()
         expect(pass).toHaveAttribute('aria-disabled', 'true')
         expect(pass).toHaveAttribute('aria-pressed', 'false')
+        expect(pass.className).toMatch(/\bopacity-40\b/)
+        expect(pass.className).toMatch(/\bcursor-not-allowed\b/)
+        expect(pass.className).not.toMatch(/hover:/)
         fireEvent.click(pass)
         expect(useGameStore.getState().passUsedNudge).toBe(1)
         expect(useGameStore.getState().interactionMode).toBeNull()
         expect(useGameStore.getState().boardState).toBe(before)
+    })
+
+    it('keeps Pass disabled, not explained, for a piece that passed and no longer has the ball', () => {
+        const s = getInitialBoardState('white')
+        useGameStore.setState({ boardState: s, authority: 'local', passUsedNudge: 0 })
+        act(() => { useGameStore.getState().movePiece('white_rook_0_1', { x: 0, y: 5 }) })
+        act(() => { useGameStore.getState().passBall({ x: 0, y: 5 }) })
+        act(() => { useGameStore.setState({ selectedPieceId: s.ball.holderId }) })
+        renderPanel()
+        const pass = within(screen.getByRole('group')).getAllByRole('button')[1]
+        expect(pass).toBeDisabled()
+        expect(pass).not.toHaveAttribute('aria-disabled')
     })
 
     it('keeps Pass disabled, not explained, for a piece that simply has no ball', () => {

@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from 'react'
 import { X } from 'lucide-react'
-import type { Side } from '@scriptonita/chess-football-engine'
+import { hasPassedThisTurn, type Side } from '@scriptonita/chess-football-engine'
 import { useGameStore } from '../../store/use-game-store'
 import { useGameT } from '../../i18n'
 import { cn } from '../../lib/utils'
@@ -42,7 +42,9 @@ export function GameHints({ userSide, seen, onSeen, className }: GameHintsProps)
     const selected = myTurn ? boardState.pieces.find(p => p.id === selectedPieceId) : undefined
     const applies: Record<GameHintId, boolean> = {
         lastActionPoint: myTurn && boardState.actionPoints === 1,
-        hasBall: !!selected && boardState?.ball.holderId === selected.id,
+        // «Blue rings: possible passes» is not said of a holder that already passed:
+        // it has no rings, and the board says why (Story 8.6).
+        hasBall: !!selected && boardState?.ball.holderId === selected.id && !hasPassedThisTurn(selected, boardState),
         selectPiece: !!selected,
         start: myTurn && !selected,
     }
