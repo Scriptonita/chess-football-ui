@@ -191,6 +191,36 @@ describe('GameBoard — keyboard shortcuts tooltip (§12)', () => {
     expect(useGameStore.getState().selectedPieceId).toBeNull()
   })
 
+  it('returns the focus to its button when Escape closes it from inside', () => {
+    useGameStore.setState({ boardState: getInitialBoardState('white') })
+    render(<GameBoard userSide="white" />)
+    const trigger = screen.getByRole('button', { name: 'shortcuts.buttonLabel' })
+    fireEvent.click(trigger)
+    const legend = screen.getByText('shortcuts.title')
+    legend.setAttribute('tabindex', '-1')
+    legend.focus()
+    fireEvent.keyDown(legend, { key: 'Escape' })
+    expect(screen.queryByText('shortcuts.title')).not.toBeInTheDocument()
+    expect(document.activeElement).toBe(trigger)
+  })
+
+  it('leaves an Escape aimed at a modal dialog to the dialog', () => {
+    useGameStore.setState({ boardState: getInitialBoardState('white') })
+    render(
+      <>
+        <GameBoard userSide="white" />
+        <div role="dialog" aria-modal="true"><button>Keep playing</button></div>
+      </>,
+    )
+    fireEvent.click(screen.getByRole('button', { name: 'shortcuts.buttonLabel' }))
+    const reachedDialog = vi.fn()
+    const dialogButton = screen.getByRole('button', { name: 'Keep playing' })
+    dialogButton.addEventListener('keydown', reachedDialog)
+    fireEvent.keyDown(dialogButton, { key: 'Escape' })
+    expect(reachedDialog).toHaveBeenCalled()
+    expect(screen.getByText('shortcuts.title')).toBeInTheDocument()
+  })
+
   it('closes on an outside click (e.g. clicking a board square)', () => {
     vi.mocked(getValidMoves).mockReturnValue([])
     vi.mocked(getValidPasses).mockReturnValue([])

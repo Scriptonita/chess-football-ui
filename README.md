@@ -90,14 +90,22 @@ at 907 × 510 and 323 px at 821 × 462.
 ```
 
 - The client gives it a box with a definite height and with the safe areas and any portal
-  frame already removed. The layout measures that box with `ResizeObserver`.
+  frame already removed. The layout measures that box with `ResizeObserver` and its layout
+  size (`offsetWidth`/`offsetHeight`, so an ancestor's transform does not distort it). A box
+  with no area (a hidden frame) decides nothing until it gets one.
+- Scoreboard, board and panel are three slots of one grid, always in that order; side and
+  top only move them between grid areas, so a rotation never remounts the panel (focus,
+  open sheets and the turn's live region survive it). Stacked, the scoreboard and panel are
+  `min(width, TOP_COLUMN_MAX)` wide (480 px), whatever the square size.
+- `GameBoard` is meant to live inside a `GameLayout`: outside one it has no size of its own.
 - `GameBoard` reads its size from the layout and tells it what it draws around the squares
   (toolbar, coordinates), so the twelve rows always fit. The board has no `md:` classes and
   no `100dvh` height.
 - In a compact container (shorter side under 480 px) the board leaves out its toolbar.
   `useGameLayout().layout.compact` is the same signal the rival card uses (Story 8.3).
 - `CompactScoreboard`: «Tú» and «Rival» as fixed labels with their team colours, and the
-  score with the goal target in the centre. `TurnStatus`: the only turn and AP indicator,
+  score with the goal target in the centre. `score` overrides the board's, for a client
+  that settles the deciding goal outside the store. `TurnStatus`: the only turn and AP indicator,
   and the live region that announces the turn.
 - `KeyboardShortcutsButton` is the toolbar's "?" popover on its own, for a panel, and
   `BallHolderChip` the toolbar's other half.
@@ -133,6 +141,11 @@ useEffect(() => onLocalMoveAccepted(({ action, previous, boardState }) => save(b
 ```
 
 `lastChangeOrigin` says where the current board came from: `local`, `projection` or `reset`.
+A listener that throws does not stop the others; its error is reported on its own.
+
+`'local'` authority does not say which side is local: the store accepts an action from the
+side on turn. The client offers actions only on the player's turn, and a save listener that
+must be sure checks `previous.turn` against the player's side.
 `resetTurn` is gone (0.11.0). It reset the turn by hand and missed the pass already used, so
 the engine's `applyEndTurn` is the only turn reset.
 

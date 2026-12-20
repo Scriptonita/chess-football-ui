@@ -9,6 +9,11 @@ interface CompactScoreboardProps {
     userSide: Side
     /** Goals that win the match. */
     goalTarget: number
+    /**
+     * The score to show instead of the board's, for a client that settles the deciding
+     * goal outside the store (the board still shows the goal's source score).
+     */
+    score?: { white: number, black: number } | null
     className?: string
 }
 
@@ -18,9 +23,10 @@ interface CompactScoreboardProps {
  * over the full width. Names, avatars and the turn live elsewhere: the rival card
  * (Story 8.3) and TurnStatus.
  */
-export function CompactScoreboard({ userSide, goalTarget, className }: CompactScoreboardProps) {
+export function CompactScoreboard({ userSide, goalTarget, score: scoreOverride, className }: CompactScoreboardProps) {
     const t = useGameT()
-    const score = useGameStore(s => s.boardState?.score)
+    const boardScore = useGameStore(s => s.boardState?.score)
+    const score = scoreOverride ?? boardScore
     if (!score) return null
 
     const rivalSide: Side = userSide === 'white' ? 'black' : 'white'

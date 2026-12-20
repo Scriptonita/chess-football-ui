@@ -53,7 +53,7 @@ export interface GameLayoutResult {
     mode: LayoutMode
     /** Square size in px; the board is boardSize(cell). */
     cell: number
-    /** Width of the scoreboard + panel column (side) or of the stack under the board (top). */
+    /** Width of the scoreboard + panel column (side), or of the scoreboard and panel stacked around the board (top). */
     columnWidth: number
     /** Small container: the rival card collapses into «Rival ⓘ» (Story 8.3). */
     compact: boolean
@@ -72,6 +72,8 @@ export const MODE_HYSTERESIS = 1.06
 /** Below this shorter side the container is a phone-sized one. */
 export const COMPACT_BELOW = 480
 export const COMPACT_HYSTERESIS = 16
+/** Widest the scoreboard and panel get when stacked under the board. */
+export const TOP_COLUMN_MAX = 480
 /** A layout whose squares come out smaller than this does not count as fitting. */
 export const MIN_CELL = 20
 
@@ -88,7 +90,9 @@ function option(mode: LayoutMode, input: LayoutInput) {
     }
     const boardHeight = h - input.scoreboardHeight - input.panelHeight.top - 2 * LAYOUT_GAP
     const cell = cellFor(w, boardHeight, input.chrome)
-    return { cell, column: Math.max(boardSize(cell, input.chrome).width, Math.min(w, 420)), fits: cell >= MIN_CELL }
+    // The stack's width does not follow the board: a panel as wide as the board would
+    // change its own height with every square size, feeding back into the square size.
+    return { cell, column: Math.min(w, TOP_COLUMN_MAX), fits: cell >= MIN_CELL }
 }
 
 /**
@@ -110,7 +114,8 @@ export function computeGameLayout(input: LayoutInput, previous?: GameLayoutResul
     if (previous && previous.mode !== better) {
         const current = previous.mode === 'side' ? side : top
         const other = previous.mode === 'side' ? top : side
-        if (current.fits && other.cell < current.cell * MODE_HYSTERESIS) mode = previous.mode
+        // Stay unless the other layout fits where this one does not, or is clearly bigger.
+        if ((current.fits || !other.fits) && other.cell < current.cell * MODE_HYSTERESIS) mode = previous.mode
     }
     const chosen = mode === 'side' ? side : top
 

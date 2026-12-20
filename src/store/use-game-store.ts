@@ -88,7 +88,15 @@ export const useGameStore = create<GameStore>((set, get) => {
         if (!patch?.boardState) return
         set({ ...patch, lastChangeOrigin: 'local' })
         const event = { action, previous, boardState: patch.boardState }
-        for (const listener of [...localMoveListeners]) listener(event)
+        // One failing listener must not keep the others (a save) from hearing the
+        // move, nor throw into the board's click handler: report it on its own.
+        for (const listener of [...localMoveListeners]) {
+            try {
+                listener(event)
+            } catch (err) {
+                queueMicrotask(() => { throw err })
+            }
+        }
     }
 
     return {

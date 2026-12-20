@@ -40,6 +40,12 @@ describe('CompactScoreboard (UX-DR-I1)', () => {
     expect(score.textContent).toBe('1–2')
   })
 
+  it('shows a score the client passes in place of the board\'s, such as the deciding goal', () => {
+    setBoard({ score: { white: 2, black: 1 } })
+    withI18n(<CompactScoreboard userSide="white" goalTarget={3} score={{ white: 3, black: 1 }} />)
+    expect(screen.getByText('–').parentElement!.textContent).toBe('3–1')
+  })
+
   it('shows the goal target under the score', () => {
     setBoard()
     withI18n(<CompactScoreboard userSide="white" goalTarget={5} />)

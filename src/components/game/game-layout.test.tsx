@@ -1,10 +1,11 @@
 import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest'
+import { useEffect } from 'react'
 import { act, render, screen } from '@testing-library/react'
 import { GameLayout } from './game-layout'
 import GameBoard from './game-board'
 import { CompactScoreboard } from './compact-scoreboard'
 import { useGameStore, getInitialBoardState } from '../../store/use-game-store'
-import { boardSize } from '../../lib/board-layout'
+import { boardSize, computeGameLayout, type GameLayoutResult } from '../../lib/board-layout'
 
 // jsdom has no layout: the container reports the size each test gives it, and
 // ResizeObserver is driven by hand so a test can resize or rotate the container.
@@ -21,20 +22,31 @@ const resize = (width: number, height: number) => act(() => {
   for (const cb of [...observers]) cb()
 })
 
+// jsdom has no layout: elements report the sizes a test gives them through the
+// offsetWidth/offsetHeight the layout reads.
+const sizeOf = (el: HTMLElement) => {
+  if (el.dataset.testid === 'game-layout') return size
+  // A slot holding the tall panel reports its height, as the browser would.
+  const tall = (el.firstElementChild as HTMLElement | null)?.dataset.testid === 'tall-panel'
+  return { width: 0, height: tall ? 600 : 0 }
+}
+const originals = {
+  offsetWidth: Object.getOwnPropertyDescriptor(HTMLElement.prototype, 'offsetWidth')!,
+  offsetHeight: Object.getOwnPropertyDescriptor(HTMLElement.prototype, 'offsetHeight')!,
+}
+
 beforeEach(() => {
   size = { width: 907, height: 510 }
   vi.stubGlobal('ResizeObserver', FakeResizeObserver)
-  vi.spyOn(HTMLElement.prototype, 'getBoundingClientRect').mockImplementation(function (this: HTMLElement) {
-    const isRoot = this.dataset.testid === 'game-layout'
-    // A slot holding the tall panel reports its height, as the browser would.
-    const tall = (this.firstElementChild as HTMLElement | null)?.dataset.testid === 'tall-panel'
-    return { width: isRoot ? size.width : 0, height: isRoot ? size.height : tall ? 600 : 0, top: 0, left: 0, right: 0, bottom: 0, x: 0, y: 0, toJSON() {} } as DOMRect
-  })
+  Object.defineProperty(HTMLElement.prototype, 'offsetWidth', { configurable: true, get(this: HTMLElement) { return sizeOf(this).width } })
+  Object.defineProperty(HTMLElement.prototype, 'offsetHeight', { configurable: true, get(this: HTMLElement) { return sizeOf(this).height } })
   useGameStore.setState({ boardState: getInitialBoardState('white'), selectedPieceId: null, interactionMode: null, authority: 'local' })
 })
 afterEach(() => {
   vi.unstubAllGlobals()
   vi.restoreAllMocks()
+  Object.defineProperty(HTMLElement.prototype, 'offsetWidth', originals.offsetWidth)
+  Object.defineProperty(HTMLElement.prototype, 'offsetHeight', originals.offsetHeight)
   observers.clear()
 })
 
@@ -65,8 +77,66 @@ describe('GameLayout (UX-DR-I2, Story 8.1)', () => {
     const root = screen.getByTestId('game-layout')
     expect(root).toHaveAttribute('data-layout', 'side')
     expect(root).toHaveAttribute('data-overflow', 'true')
-    expect(screen.getByTestId('tall-panel').parentElement!.parentElement).toHaveClass('overflow-y-auto')
+    expect(screen.getByTestId('game-layout-grid')).toHaveClass('overflow-y-auto')
     expect(boardWidth()).toBeGreaterThan(355)
+  })
+
+  it('keeps the panel and the scoreboard mounted, with the focus, across a side/top switch', () => {
+    let mounts = 0
+    function Panel() {
+      useEffect(() => { mounts++ }, [])
+      return <button data-testid="panel">End turn</button>
+    }
+    render(
+      <GameLayout
+        scoreboard={<CompactScoreboard userSide="white" goalTarget={3} />}
+        board={<GameBoard userSide="white" toolbar={false} />}
+        panel={<Panel />}
+      />,
+    )
+    const button = screen.getByTestId('panel')
+    const scoreboard = screen.getByTestId('compact-scoreboard')
+    button.focus()
+    resize(390, 844)
+    expect(screen.getByTestId('game-layout')).toHaveAttribute('data-layout', 'top')
+    resize(844, 390)
+    expect(screen.getByTestId('game-layout')).toHaveAttribute('data-layout', 'side')
+    expect(screen.getByTestId('panel')).toBe(button)
+    expect(screen.getByTestId('compact-scoreboard')).toBe(scoreboard)
+    expect(document.activeElement).toBe(button)
+    expect(mounts).toBe(1)
+  })
+
+  it('decides nothing from a box with no area, such as a hidden frame', () => {
+    size = { width: 0, height: 0 }
+    renderLayout(undefined, { toolbar: false })
+    expect(screen.getByTestId('game-layout')).toHaveAttribute('data-layout', 'measuring')
+    resize(907, 510)
+    expect(screen.getByTestId('game-layout')).toHaveAttribute('data-layout', 'side')
+  })
+
+  it('carries its previous layout into the next measurement (hysteresis)', () => {
+    // A container where a fresh layout would stack, but one already side by side stays.
+    const at = (width: number, height: number, previous: GameLayoutResult | null) => computeGameLayout({
+      width, height, chrome: { toolbar: false, coordinates: false }, scoreboardHeight: 64, panelHeight: { side: 260, top: 180 },
+    }, previous)
+    const side = at(1200, 700, null)
+    let tie: [number, number] | null = null
+    for (let w = 400; w <= 1000 && !tie; w += 2) {
+      for (let h = 400; h <= 1000 && !tie; h += 2) {
+        if (at(w, h, null).mode === 'top' && at(w, h, side).mode === 'side') tie = [w, h]
+      }
+    }
+    expect(tie).not.toBeNull()
+    size = { width: 1200, height: 700 }
+    const { unmount } = renderLayout(undefined, { toolbar: false })
+    expect(screen.getByTestId('game-layout')).toHaveAttribute('data-layout', 'side')
+    resize(...tie!)
+    expect(screen.getByTestId('game-layout')).toHaveAttribute('data-layout', 'side')
+    unmount()
+    size = { width: tie![0], height: tie![1] }
+    renderLayout(undefined, { toolbar: false })
+    expect(screen.getByTestId('game-layout')).toHaveAttribute('data-layout', 'top')
   })
 
   it('puts the board beside the scoreboard and panel in the 907 × 510 frame, wider than 355 px', () => {

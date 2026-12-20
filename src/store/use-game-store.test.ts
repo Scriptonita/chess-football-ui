@@ -1,4 +1,4 @@
-import { describe, it, expect, beforeEach, afterEach } from 'vitest'
+import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest'
 import { useGameStore, getInitialBoardState, onLocalMoveAccepted, type LocalMoveAccepted } from './use-game-store'
 import { getValidMoves, getValidPasses } from '@scriptonita/chess-football-engine'
 
@@ -272,6 +272,22 @@ describe('useGameStore — origin of each change and the local move event', () =
     useGameStore.getState().endTurn()
     off()
     expect(seen).toEqual([true])
+  })
+
+  it('keeps notifying the other listeners when one throws, and reports the error apart', async () => {
+    const reported: unknown[] = []
+    const queue = vi.spyOn(globalThis, 'queueMicrotask').mockImplementation((cb) => {
+      try { cb() } catch (err) { reported.push(err) }
+    })
+    const boom = new Error('listener failed')
+    const offBad = onLocalMoveAccepted(() => { throw boom })
+    const later: string[] = []
+    const offGood = onLocalMoveAccepted(e => later.push(e.action))
+    useGameStore.getState().setBoardState(getInitialBoardState('white'))
+    expect(() => useGameStore.getState().endTurn()).not.toThrow()
+    offBad(); offGood(); queue.mockRestore()
+    expect(later).toEqual(['endTurn'])
+    expect(reported).toEqual([boom])
   })
 
   it('stops notifying a listener once it unsubscribes', () => {

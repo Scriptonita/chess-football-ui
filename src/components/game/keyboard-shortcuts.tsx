@@ -33,16 +33,21 @@ export function KeyboardShortcutsButton({ className }: { className?: string }) {
     const t = useGameT()
     const [open, setOpen] = useState(false)
     const ref = useRef<HTMLDivElement>(null)
+    const buttonRef = useRef<HTMLButtonElement>(null)
     useEffect(() => {
         if (!open) return
         const onPointerDown = (e: MouseEvent) => {
             if (ref.current && !ref.current.contains(e.target as Node)) setOpen(false)
         }
+        // Capture phase, so the board's own Escape (clear the selection) does not run
+        // too: the first Escape only closes the legend. An Escape aimed at a modal
+        // dialog is the dialog's, and passes through untouched.
         const onKeyDown = (e: KeyboardEvent) => {
-            if (e.key === 'Escape') {
-                e.stopPropagation()
-                setOpen(false)
-            }
+            if (e.key !== 'Escape') return
+            if ((e.target as Element | null)?.closest?.('[aria-modal="true"]')) return
+            e.stopPropagation()
+            setOpen(false)
+            if (ref.current?.contains(document.activeElement)) buttonRef.current?.focus()
         }
         document.addEventListener('mousedown', onPointerDown)
         document.addEventListener('keydown', onKeyDown, true)
@@ -55,6 +60,7 @@ export function KeyboardShortcutsButton({ className }: { className?: string }) {
     return (
         <div ref={ref} className={cn('relative', className)}>
             <button
+                ref={buttonRef}
                 type="button"
                 onClick={(e) => { e.stopPropagation(); setOpen(o => !o) }}
                 aria-label={t('shortcuts.buttonLabel')}

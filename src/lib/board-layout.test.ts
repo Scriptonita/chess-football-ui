@@ -94,6 +94,29 @@ describe('computeGameLayout — targets of Story 8.1 in the CrazyGames frame', (
     }
   })
 
+  it('keeps the stacked column as wide whatever the square size, so the panel cannot feed back into it', () => {
+    const short = computeGameLayout(input(700, 900))
+    const tall = computeGameLayout(input(700, 1200))
+    expect([short.mode, tall.mode]).toEqual(['top', 'top'])
+    expect(tall.cell).toBeGreaterThan(short.cell)
+    expect(tall.columnWidth).toBe(short.columnWidth)
+  })
+
+  it('keeps the current layout near the tie even when neither fits', () => {
+    const big = { panelHeight: { side: 2000, top: 300 } }
+    let tie: [number, number] | null = null
+    for (let w = 100; w <= 700 && !tie; w += 2) {
+      for (let h = 100; h <= 700 && !tie; h += 2) {
+        const fresh = computeGameLayout(input(w, h, big))
+        if (fresh.fits) continue
+        const other = fresh.mode === 'side' ? 'top' : 'side'
+        const kept = computeGameLayout(input(w, h, big), { ...fresh, mode: other, fits: false })
+        if (kept.mode === other && !kept.fits) tie = [w, h]
+      }
+    }
+    expect(tie).not.toBeNull()
+  })
+
   it('leaves a layout that stopped fitting for one that fits, whatever the hysteresis', () => {
     const before = computeGameLayout(input(1000, 900))
     const other = before.mode === 'side' ? 'top' : 'side'

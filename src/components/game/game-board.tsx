@@ -7,14 +7,14 @@ import type { Target, Transition } from 'framer-motion'
 import GamePiece from './game-piece'
 import { BallHolderChip } from './ball-holder-chip'
 import { KeyboardShortcutsButton } from './keyboard-shortcuts'
-import { useEffect, useId, useLayoutEffect, useMemo, useRef, useState } from 'react'
+import { useEffect, useId, useMemo, useRef, useState } from 'react'
 import { Side, Position, MoveHistoryEntry, Piece, LONG_KEY, squareName } from '@scriptonita/chess-football-engine'
 import { Football } from './football'
 import { GrassOverlay, PitchMarkings, pitchSquareClass } from './pitch'
 import { FILE_LABELS, RANK_LABELS } from '@scriptonita/chess-football-engine'
 import { Move } from 'lucide-react'
 import { useGameT } from '../../i18n'
-import { useGameLayout } from './game-layout'
+import { useGameLayout, useIsomorphicLayoutEffect } from './game-layout'
 import { boardSize } from '../../lib/board-layout'
 
 interface GameBoardProps {
@@ -77,8 +77,11 @@ export default function GameBoard({ userSide, showCoordinates = false, keyboardN
     const gameLayout = useGameLayout()
     const showToolbar = toolbar && !gameLayout?.layout.compact
     const setChrome = gameLayout?.setChrome
-    useLayoutEffect(() => {
-        setChrome?.({ toolbar: showToolbar, coordinates: showCoordinates })
+    useIsomorphicLayoutEffect(() => {
+        if (!setChrome) return
+        setChrome({ toolbar: showToolbar, coordinates: showCoordinates })
+        // A board that leaves the layout stops reserving room for its extras.
+        return () => setChrome({ toolbar: false, coordinates: false })
     }, [setChrome, showToolbar, showCoordinates])
     const cell = gameLayout?.layout.cell
     const frameWidth = cell === undefined ? undefined : boardSize(cell, { toolbar: showToolbar, coordinates: false }).width

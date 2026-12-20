@@ -1,4 +1,4 @@
-import { createContext, useCallback, useContext, useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from 'react'
+import { createContext, useCallback, useContext, useEffect, useLayoutEffect, useMemo, useRef, useState, type CSSProperties, type ReactNode } from 'react'
 import { cn } from '../../lib/utils'
 import {
     boardSize, computeGameLayout, LAYOUT_GAP, LAYOUT_PADDING,
@@ -40,14 +40,14 @@ interface GameLayoutProps {
 const DEFAULT_SCOREBOARD_HEIGHT = 64
 const DEFAULT_PANEL_HEIGHT: Record<LayoutMode, number> = { side: 260, top: 180 }
 
-const useIsomorphicLayoutEffect = typeof window === 'undefined' ? useEffect : useLayoutEffect
+export const useIsomorphicLayoutEffect = typeof window === 'undefined' ? useEffect : useLayoutEffect
 
-function observe(el: Element | null, onSize: (width: number, height: number) => void) {
+// Layout size (offsetWidth/offsetHeight), not getBoundingClientRect: a transform on an
+// ancestor (a page transition scaling in) changes the latter without ResizeObserver
+// ever firing again, and the board would keep a size measured mid-animation.
+function observe(el: HTMLElement | null, onSize: (width: number, height: number) => void) {
     if (!el) return () => {}
-    const read = () => {
-        const r = el.getBoundingClientRect()
-        onSize(r.width, r.height)
-    }
+    const read = () => onSize(el.offsetWidth, el.offsetHeight)
     read()
     if (typeof ResizeObserver === 'undefined') return () => {}
     const ro = new ResizeObserver(read)
@@ -87,7 +87,10 @@ export function GameLayout({ scoreboard, board, panel, onLayoutChange, className
         if (changed) onLayoutChange?.(layout)
     }, [layout, onLayoutChange])
 
+    // A box with no area (a hidden iframe, a parent not laid out yet) decides nothing:
+    // it would seed the hysteresis with a layout the player never sees.
     useIsomorphicLayoutEffect(() => observe(rootRef.current, (width, height) => {
+        if (width <= 0 || height <= 0) return
         setBox(prev => (prev && prev.width === width && prev.height === height ? prev : { width, height }))
     }), [])
 
@@ -113,34 +116,55 @@ export function GameLayout({ scoreboard, board, panel, onLayoutChange, className
         >
             {value && size && (
                 <GameLayoutContext.Provider value={value}>
+                    {/* One grid, three slots always in the same order: switching between
+                        side and top only moves them between grid areas, so the panel and
+                        the scoreboard are never remounted (focus, open sheets and the
+                        turn's live region survive a rotation). */}
                     <div
-                        className={cn(
-                            'absolute inset-0 flex items-center justify-center',
-                            value.layout.mode === 'top' && 'flex-col',
-                            // Last resort, see GameLayoutResult.fits: the stack scrolls
-                            // from its top instead of losing both ends to the centring.
-                            value.layout.mode === 'top' && !value.layout.fits && 'justify-start overflow-y-auto',
-                        )}
-                        style={{ padding: LAYOUT_PADDING, gap: LAYOUT_GAP }}
+                        data-testid="game-layout-grid"
+                        className={cn('absolute inset-0 grid', !value.layout.fits && 'overflow-y-auto')}
+                        style={gridStyle(value.layout, size.width)}
                     >
-                        {value.layout.mode === 'top' && (
-                            <div ref={scoreboardRef} className="shrink-0" style={{ width: value.layout.columnWidth }}>{scoreboard}</div>
-                        )}
-                        <div className="shrink-0" style={{ width: size.width, height: size.height }}>{board}</div>
-                        {value.layout.mode === 'side' ? (
-                            <div
-                                className={cn('shrink-0 flex flex-col', !value.layout.fits && 'max-h-full overflow-y-auto')}
-                                style={{ width: value.layout.columnWidth, gap: LAYOUT_GAP }}
-                            >
-                                <div ref={scoreboardRef} className="shrink-0">{scoreboard}</div>
-                                <div ref={panelRef} className="shrink-0">{panel}</div>
-                            </div>
-                        ) : (
-                            <div ref={panelRef} className="shrink-0" style={{ width: value.layout.columnWidth }}>{panel}</div>
-                        )}
+                        <div ref={scoreboardRef} className="min-w-0" style={{ gridArea: 'score', width: value.layout.columnWidth, justifySelf: 'center' }}>
+                            {scoreboard}
+                        </div>
+                        <div
+                            style={{
+                                gridArea: 'board', width: size.width, height: size.height, alignSelf: 'center', justifySelf: 'center',
+                                marginTop: value.layout.mode === 'top' ? LAYOUT_GAP : 0,
+                            }}
+                        >
+                            {board}
+                        </div>
+                        <div ref={panelRef} className="min-w-0" style={{ gridArea: 'panel', width: value.layout.columnWidth, justifySelf: 'center', marginTop: LAYOUT_GAP }}>
+                            {panel}
+                        </div>
                     </div>
                 </GameLayoutContext.Provider>
             )}
         </div>
     )
+}
+
+// Side: the board spans the whole height on the left; scoreboard and panel sit
+// together in the middle of the right column, the empty `1fr` rows above and below
+// centring them. Top: scoreboard, board and panel stacked and centred the same way.
+// When nothing fits the `1fr` rows collapse and the grid scrolls from its top.
+function gridStyle(layout: GameLayoutResult, boardWidth: number): CSSProperties {
+    const common: CSSProperties = { padding: LAYOUT_PADDING, justifyContent: 'center' }
+    if (layout.mode === 'side') {
+        return {
+            ...common,
+            gridTemplateColumns: `${boardWidth}px ${layout.columnWidth}px`,
+            gridTemplateRows: '1fr auto auto 1fr',
+            gridTemplateAreas: '"board ." "board score" "board panel" "board ."',
+            columnGap: LAYOUT_GAP,
+        }
+    }
+    return {
+        ...common,
+        gridTemplateColumns: `${Math.max(boardWidth, layout.columnWidth)}px`,
+        gridTemplateRows: '1fr auto auto auto 1fr',
+        gridTemplateAreas: '"." "score" "board" "panel" "."',
+    }
 }
