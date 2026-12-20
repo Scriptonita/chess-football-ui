@@ -24,10 +24,6 @@ const STATIC_I18N_KEYS = [
   'ballHolder',
   'boardAriaLabel',
   'endTurn',
-  'endTurnConfirm',
-  'endTurnConfirmDescription',
-  'endTurnConfirmYes',
-  'endTurnKeepPlaying',
   'hints.dismiss',
   'hints.hasBall',
   'hints.lastActionPoint',
@@ -43,13 +39,11 @@ const STATIC_I18N_KEYS = [
   'history.start',
   'history.tackle',
   'history.title',
-  'history.close',
   'history.turn',
   'history.viewAll',
   'move',
   'offsideWarning',
   'pass',
-  'scoreAriaLabel',
   'scoreboard.firstTo',
   'scoreboard.rival',
   'scoreboard.summary',
@@ -77,8 +71,6 @@ const STATIC_I18N_KEYS = [
   'teamWhite',
   'turnStatus.rival',
   'turnStatus.yours',
-  'waitingRival',
-  'yourTurn',
 ] as const
 
 /** `pieces.*` — one key per short and long piece label the engine exposes (move-history, selected-piece-detail). */

@@ -9,7 +9,7 @@ export { getInitialBoardState } from '@scriptonita/chess-football-engine'
 /**
  * Fallback when a board predates configurable action points. `maxActionPoints`
  * is optional on `BoardState`, and every consumer was inventing its own `?? 5`
- * — except `TurnBanner`, which had none and rendered "3/" on an old match.
+ * (one had none and rendered "3/" on an old match).
  */
 export const DEFAULT_MAX_AP = 5
 

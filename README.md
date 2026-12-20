@@ -155,6 +155,15 @@ New `game` keys: `back.verb`, `history.start`, `history.afterGoal`, and
 engine records it under the passer). Every history type the engine records must have its
 sentence: a new one fails to compile in `i18n/index.tsx`.
 
+### Retired in 0.11.0
+
+`Scoreboard`, `MiniScoreboard`, `PlayerIdentity`, `TurnBanner`, `ActionPoints`,
+`GameControls` and `MobileHistory` are gone: `CompactScoreboard`, `TurnStatus` and
+`MatchPanel` replace them (Stories 8.1 and 8.2), and no client used them any more. The
+`game` keys only they read leave `GAME_I18N_KEYS`: `endTurnConfirm`,
+`endTurnConfirmDescription`, `endTurnConfirmYes`, `endTurnKeepPlaying` (the hosts confirm
+End turn themselves), `history.close`, `scoreAriaLabel`, `waitingRival` and `yourTurn`.
+
 ## Store: authority and the local move event
 
 `useGameStore` rejects every action (`movePiece`, `passBall`, `endTurn`) until the client
