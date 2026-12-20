@@ -1,6 +1,6 @@
 import { useEffect, useId, useRef, useState, type ReactNode } from 'react'
 import { ArrowLeft, ChevronDown, Flag, Move } from 'lucide-react'
-import { squareName, SHORT_KEY } from '@scriptonita/chess-football-engine'
+import { getValidMoves, getValidPasses, squareName, SHORT_KEY } from '@scriptonita/chess-football-engine'
 import type { MoveHistoryEntry, Side } from '@scriptonita/chess-football-engine'
 import { useGameStore } from '../../store/use-game-store'
 import { useGameT, type GameTranslator } from '../../i18n'
@@ -50,8 +50,8 @@ export interface MatchPanelProps {
  *   selecting or deselecting a piece moves nothing.
  * - End turn sits last, apart from the way back by position and space.
  * - The history shows its last event folded. Open, it covers the panel under the
- *   first row, never the board, and pushes nothing; Escape closes it and returns
- *   the focus to its button.
+ *   turn row, never the board, and pushes nothing; what it covers is inert. Escape,
+ *   wherever the focus is, a press outside or a new turn close it.
  *
  * Every row keeps its height whoever plays, so the layout never resizes the board
  * in the middle of a turn.
@@ -64,36 +64,58 @@ export function MatchPanel({
     const [historyOpen, setHistoryOpen] = useState(false)
     const historyButtonRef = useRef<HTMLButtonElement>(null)
     const historyPanelRef = useRef<HTMLDivElement>(null)
+    const rootRef = useRef<HTMLDivElement>(null)
     const historyId = `${useId()}-history`
+    const offTurn = !isMyTurn && !!offTurnAction
+    const endTurnInert = !isMyTurn && !offTurnAction
+
+    // A new turn closes the history: what it covers (End turn, the skip) changed.
+    const [turnSeen, setTurnSeen] = useState(isMyTurn)
+    if (turnSeen !== isMyTurn) {
+        setTurnSeen(isMyTurn)
+        setHistoryOpen(false)
+    }
 
     useEffect(() => {
         if (!historyOpen) return
-        const onPointerDown = (e: PointerEvent | MouseEvent) => {
+        // pointerdown, not mousedown: a touch the board cancels fires no mouse event.
+        const onPointerDown = (e: PointerEvent) => {
             const target = e.target as Node
             if (historyPanelRef.current?.contains(target) || historyButtonRef.current?.contains(target)) return
             setHistoryOpen(false)
         }
-        document.addEventListener('mousedown', onPointerDown)
-        return () => document.removeEventListener('mousedown', onPointerDown)
+        // Escape wherever the focus is (a click does not focus a button in Safari, and
+        // the player may be back on the board). Capture phase, so the board does not
+        // also clear its selection; an Escape aimed at a modal dialog is the dialog's.
+        const onKeyDown = (e: KeyboardEvent) => {
+            if (e.key !== 'Escape') return
+            if ((e.target as Element | null)?.closest?.('[aria-modal="true"]')) return
+            e.stopPropagation()
+            const active = document.activeElement
+            const focusWasHere = !active || active === document.body || !!rootRef.current?.contains(active)
+            setHistoryOpen(false)
+            if (focusWasHere) historyButtonRef.current?.focus()
+        }
+        document.addEventListener('pointerdown', onPointerDown)
+        document.addEventListener('keydown', onKeyDown, true)
+        return () => {
+            document.removeEventListener('pointerdown', onPointerDown)
+            document.removeEventListener('keydown', onKeyDown, true)
+        }
     }, [historyOpen])
-
-    const closeHistory = (e: React.KeyboardEvent) => {
-        if (e.key !== 'Escape' || !historyOpen) return
-        e.stopPropagation()
-        setHistoryOpen(false)
-        historyButtonRef.current?.focus()
-    }
 
     return (
         <div
+            ref={rootRef}
             data-testid="match-panel"
             className={cn('flex flex-col gap-3 rounded-xl bg-bg-secondary border border-border-subtle p-3', className)}
-            onKeyDown={closeHistory}
         >
             <div className="flex items-center gap-2 min-w-0">
                 <button
                     type="button"
                     onClick={back.onClick}
+                    // «Volver · Menú»: says it leaves, and holds the visible text (WCAG 2.5.3).
+                    aria-label={`${t('back.verb')} · ${back.label}`}
                     className="h-11 px-2.5 -ml-1 shrink-0 flex items-center gap-1.5 rounded-md font-inter text-sm font-semibold text-fg-secondary hover:text-fg-primary transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent-green"
                 >
                     {back.icon ?? <ArrowLeft size={18} aria-hidden="true" />}
@@ -110,37 +132,49 @@ export function MatchPanel({
                 <KeyboardShortcutsButton className="shrink-0" />
             </div>
 
-            <div className="relative flex flex-col gap-3">
-                <TurnStatus isMyTurn={isMyTurn} kingMustRelease={kingMustRelease} waitingLabel={waitingLabel} />
-                {/* The board's toolbar is off in a match: its ball-holder chip lives here. */}
-                {!compact && <div className="h-7 flex items-center"><BallHolderChip /></div>}
-                {!compact && <SelectedPieceDetail isMyTurn={isMyTurn} />}
-                <ModeGroup isMyTurn={isMyTurn} />
-                <div className="pt-2">
-                    {!isMyTurn && offTurnAction
-                        ? (
-                            <Button variant="secondary" className="w-full h-12 gap-2" onClick={offTurnAction.onClick}>
-                                {offTurnAction.icon}
-                                {offTurnAction.label}
-                            </Button>
-                        )
-                        : (
-                            // Off turn it stays, disabled: the turn row says whose turn it is.
-                            <Button variant="primary" className="w-full h-12 gap-2 tracking-[1.5px]" onClick={onEndTurn} disabled={!isMyTurn}>
-                                <Flag size={16} strokeWidth={2} aria-hidden="true" />
-                                {t('endTurn')}
-                            </Button>
-                        )}
+            {/* The turn row stays in sight while the history is open: it is the live region
+                that says whose turn it is. */}
+            <TurnStatus isMyTurn={isMyTurn} kingMustRelease={kingMustRelease} waitingLabel={waitingLabel} />
+
+            <div className="relative">
+                {/* Under the open history these controls are out of reach of the keyboard
+                    and the screen reader too: inert, not just covered. */}
+                <div className="flex flex-col gap-3" inert={historyOpen}>
+                    {/* The board's toolbar is off in a match: its ball-holder chip lives here. */}
+                    {!compact && <div className="h-7 flex items-center"><BallHolderChip /></div>}
+                    {!compact && <SelectedPieceDetail isMyTurn={isMyTurn} />}
+                    <ModeGroup isMyTurn={isMyTurn} />
+                    <div className="pt-2">
+                        {/* One button whatever it offers, and aria-disabled rather than
+                            disabled: pressing End turn by keyboard keeps the focus here
+                            instead of dropping it to the page when the turn passes. Off
+                            turn it stays, inert: the turn row says whose turn it is. */}
+                        <Button
+                            data-testid="end-turn"
+                            variant={offTurn ? 'secondary' : 'primary'}
+                            className={cn('w-full h-12 gap-2', !offTurn && 'tracking-[1.5px]', endTurnInert && 'opacity-40 cursor-default')}
+                            aria-disabled={endTurnInert || undefined}
+                            onClick={() => {
+                                if (offTurn) offTurnAction.onClick()
+                                else if (isMyTurn) onEndTurn()
+                            }}
+                        >
+                            {offTurn ? offTurnAction.icon : <Flag size={16} strokeWidth={2} aria-hidden="true" />}
+                            {offTurn ? offTurnAction.label : t('endTurn')}
+                        </Button>
+                    </div>
                 </div>
 
                 {historyOpen && (
+                    // Focusable so a long history scrolls from the keyboard.
                     <div
                         ref={historyPanelRef}
                         id={historyId}
                         role="region"
+                        tabIndex={0}
                         aria-label={t('history.title')}
                         data-testid="match-history-list"
-                        className="absolute inset-0 z-20 overflow-y-auto rounded-md bg-bg-secondary border border-border-subtle p-2 shadow-xl"
+                        className="absolute inset-0 z-20 overflow-y-auto rounded-md bg-bg-secondary border border-border-subtle p-2 shadow-xl focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent-green"
                     >
                         <MoveHistory scrollable={false} />
                     </div>
@@ -162,7 +196,10 @@ interface HistoryButtonProps {
 function HistoryButton({ open, controls, userSide, rivalName, onClick, ref }: HistoryButtonProps) {
     const t = useGameT()
     const last = useGameStore(s => s.boardState?.moveHistory?.at(-1))
-    const label = last ? describeHistoryEntry(last, t, userSide, rivalName) : t('history.start')
+    // A goal starts the history again from the kick-off: the score says the match is
+    // under way, so this is not its start.
+    const scored = useGameStore(s => !!s.boardState && s.boardState.score.white + s.boardState.score.black > 0)
+    const label = last ? describeHistoryEntry(last, t, userSide, rivalName) : t(scored ? 'history.afterGoal' : 'history.start')
     return (
         <button
             ref={ref}
@@ -195,8 +232,11 @@ function ModeGroup({ isMyTurn }: { isMyTurn: boolean }) {
 
     const piece = boardState?.pieces.find(p => p.id === selectedPieceId)
     const ap = boardState?.actionPoints ?? 0
-    const canMove = isMyTurn && !!piece && ap > 0 && !piece.hasMovedThisTurn
-    const canPass = isMyTurn && !!piece && ap > 0 && boardState?.ball.holderId === piece.id
+    // What the board would offer: a piece that already passed, or has nowhere to go,
+    // gets no button to press.
+    const playable = isMyTurn && !!piece && !!boardState && ap > 0 && piece.side === boardState.turn
+    const canMove = playable && !piece.hasMovedThisTurn && getValidMoves(piece, boardState).length > 0
+    const canPass = playable && boardState.ball.holderId === piece.id && getValidPasses(piece, boardState).length > 0
 
     const toggle = (next: 'move' | 'pass') => setMode(mode === next ? null : next)
     const base = 'flex items-center justify-center gap-2 h-11 rounded-md border font-inter text-sm font-semibold transition-colors duration-150 motion-reduce:transition-none focus-visible:outline-none focus-visible:ring-2 disabled:opacity-40'
@@ -239,9 +279,10 @@ const otherSide = (side: Side): Side => (side === 'white' ? 'black' : 'white')
 export function describeHistoryEntry(entry: MoveHistoryEntry, t: GameTranslator, userSide: Side | null, rivalName?: string): string {
     const actor = entry.type === 'interception' ? otherSide(entry.pieceSide) : entry.pieceSide
     const values = {
-        name: userSide ? (rivalName ?? t('scoreboard.rival')) : t(actor === 'white' ? 'teamWhite' : 'teamBlack'),
+        // Isolated (FSI … PDI): a right-to-left name does not reorder the squares around it.
+        name: `\u2068${userSide ? (rivalName?.trim() || t('scoreboard.rival')) : t(actor === 'white' ? 'teamWhite' : 'teamBlack')}\u2069`,
         piece: t(`pieces.${SHORT_KEY[entry.pieceType]}`),
-        from: entry.from ? squareName(entry.from) : '',
+        from: entry.from ? squareName(entry.from) : '—',
         to: squareName(entry.to),
     }
     const who = userSide === actor ? 'mine' : 'rival'

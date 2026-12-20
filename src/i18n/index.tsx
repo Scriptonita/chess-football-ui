@@ -20,6 +20,7 @@ export type GameTranslator = (key: string, values?: Record<string, unknown>) => 
 const STATIC_I18N_KEYS = [
   'actionPointsAriaLabel',
   'actionPointsShort',
+  'back.verb',
   'ballHolder',
   'boardAriaLabel',
   'endTurn',
@@ -32,6 +33,7 @@ const STATIC_I18N_KEYS = [
   'hints.lastActionPoint',
   'hints.selectPiece',
   'hints.start',
+  'history.afterGoal',
   'history.empty',
   'history.goal',
   'history.interception',
@@ -99,6 +101,9 @@ const EVENT_TOAST_I18N_KEYS: EventToastI18nKey[] = [
  * from the player («Pasaste a E4») or the rival («Rookie pasó a E4») (`match-panel.tsx`).
  */
 const HISTORY_TYPES = ['move', 'pass', 'tackle', 'goal', 'interception', 'offside'] as const satisfies readonly MoveHistoryType[]
+// Every type the engine records has its sentence: a new one fails to compile here.
+const HISTORY_TYPES_COVER_ENGINE: [Exclude<MoveHistoryType, (typeof HISTORY_TYPES)[number]>] extends [never] ? true : never = true
+void HISTORY_TYPES_COVER_ENGINE
 type HistoryLastI18nKey = `history.last.${'mine' | 'rival'}.${(typeof HISTORY_TYPES)[number]}`
 const HISTORY_LAST_I18N_KEYS: HistoryLastI18nKey[] = (['mine', 'rival'] as const).flatMap(
   (who) => HISTORY_TYPES.map((type) => `history.last.${who}.${type}` as HistoryLastI18nKey),

@@ -326,4 +326,15 @@ describe('useGameStore — reset', () => {
         useGameStore.getState().reset()
         expect(useGameStore.getState().boardState).toBeNull()
     })
+
+  it('drops the move/pass filter when another piece, or none, is selected', () => {
+    useGameStore.setState({ boardState: getInitialBoardState('white'), selectedPieceId: 'white_queen', interactionMode: 'pass' })
+    useGameStore.getState().setSelectedPieceId('white_queen')
+    expect(useGameStore.getState().interactionMode).toBe('pass')
+    useGameStore.getState().setSelectedPieceId('white_rook_0_1')
+    expect(useGameStore.getState().interactionMode).toBeNull()
+    useGameStore.setState({ interactionMode: 'move' })
+    useGameStore.getState().setSelectedPieceId(null)
+    expect(useGameStore.getState().interactionMode).toBeNull()
+  })
 })

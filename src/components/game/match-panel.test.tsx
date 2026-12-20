@@ -35,7 +35,9 @@ beforeEach(() => {
 describe('MatchPanel — first row', () => {
     it('gathers the way back, named by its destination, with the history and the help, apart from End turn', () => {
         const { onBack } = renderPanel()
-        const back = screen.getByRole('button', { name: 'Menú' })
+        // The name says it leaves and holds the visible text (WCAG 2.5.3).
+        const back = screen.getByRole('button', { name: 'back.verb · Menú' })
+        expect(back).toHaveTextContent(/Menú$/)
         const row = back.parentElement!
         expect(within(row).getByTestId('match-history-button')).toBeInTheDocument()
         expect(within(row).getByRole('button', { name: 'shortcuts.buttonLabel' })).toBeInTheDocument()
@@ -59,7 +61,7 @@ describe('MatchPanel — history', () => {
         const s = useGameStore.getState().boardState!
         useGameStore.setState({ boardState: { ...s, moveHistory: [entry({ type: 'interception', pieceSide: 'white', to: { x: 4, y: 5 } })] } })
         renderPanel()
-        expect(screen.getByTestId('match-history-button')).toHaveTextContent('history.last.rival.interception(Rookie|')
+        expect(screen.getByTestId('match-history-button')).toHaveTextContent('history.last.rival.interception(\u2068Rookie\u2069|')
     })
 
     it('opens over the panel, under the first row, without moving the controls; Escape closes it and returns the focus', () => {
@@ -79,18 +81,85 @@ describe('MatchPanel — history', () => {
         expect(list.parentElement!.contains(button)).toBe(false)
         expect(screen.getByRole('button', { name: 'endTurn' })).toBe(endTurn)
 
-        within(list).getByText('history.empty').focus()
+        list.focus()
         fireEvent.keyDown(list, { key: 'Escape' })
         expect(screen.queryByTestId('match-history-list')).toBeNull()
         expect(button).toHaveFocus()
         expect(button).toHaveAttribute('aria-expanded', 'false')
     })
 
-    it('closes on a click outside, without taking the focus', () => {
+    it('closes with Escape wherever the focus is, and gives it back only if it was in the panel or nowhere', () => {
+        const outside = document.createElement('button')
+        document.body.appendChild(outside)
+        renderPanel()
+        const button = screen.getByTestId('match-history-button')
+
+        // A click that did not focus the button (Safari): the focus is on the body.
+        fireEvent.click(button)
+        ;(document.activeElement as HTMLElement | null)?.blur()
+        fireEvent.keyDown(document.body, { key: 'Escape' })
+        expect(screen.queryByTestId('match-history-list')).toBeNull()
+        expect(button).toHaveFocus()
+
+        // The player went back to the board: it closes, and the focus stays there.
+        fireEvent.click(button)
+        outside.focus()
+        fireEvent.keyDown(outside, { key: 'Escape' })
+        expect(screen.queryByTestId('match-history-list')).toBeNull()
+        expect(outside).toHaveFocus()
+        outside.remove()
+    })
+
+    it('leaves an Escape aimed at a modal dialog to the dialog', () => {
+        const dialog = document.createElement('div')
+        dialog.setAttribute('aria-modal', 'true')
+        const inside = document.createElement('button')
+        dialog.appendChild(inside)
+        document.body.appendChild(dialog)
         renderPanel()
         fireEvent.click(screen.getByTestId('match-history-button'))
-        fireEvent.mouseDown(document.body)
+        fireEvent.keyDown(inside, { key: 'Escape' })
+        expect(screen.getByTestId('match-history-list')).toBeInTheDocument()
+        dialog.remove()
+    })
+
+    it('takes the covered controls out of reach, and keeps the turn row in sight', () => {
+        renderPanel()
+        fireEvent.click(screen.getByTestId('match-history-button'))
+        const list = screen.getByTestId('match-history-list')
+        const covered = screen.getByRole('button', { name: 'endTurn', hidden: true }).closest('[inert]')
+        expect(covered).not.toBeNull()
+        expect(list.parentElement!.contains(covered)).toBe(true)
+        expect(list.parentElement!.contains(screen.getByTestId('turn-status'))).toBe(false)
+        expect(list).toHaveAttribute('tabindex', '0')
+
+        fireEvent.click(screen.getByTestId('match-history-button'))
+        expect(screen.getByRole('button', { name: 'endTurn' }).closest('[inert]')).toBeNull()
+    })
+
+    it('closes on a press outside, without taking the focus', () => {
+        renderPanel()
+        fireEvent.click(screen.getByTestId('match-history-button'))
+        fireEvent.pointerDown(document.body)
         expect(screen.queryByTestId('match-history-list')).toBeNull()
+    })
+
+    it('closes when the turn changes: what it covered is not the same any more', () => {
+        const { rerender } = renderPanel()
+        fireEvent.click(screen.getByTestId('match-history-button'))
+        rerender(
+            <GameI18nProvider t={t}>
+                <MatchPanel back={{ label: 'Menú', onClick: () => {} }} isMyTurn={false} onEndTurn={() => {}} userSide="white" />
+            </GameI18nProvider>,
+        )
+        expect(screen.queryByTestId('match-history-list')).toBeNull()
+    })
+
+    it('says the match is under way after a goal, whose kick-off starts the history again', () => {
+        const s = useGameStore.getState().boardState!
+        useGameStore.setState({ boardState: { ...s, score: { white: 1, black: 0 }, moveHistory: [] } })
+        renderPanel()
+        expect(screen.getByTestId('match-history-button')).toHaveTextContent('history.afterGoal')
     })
 })
 
@@ -127,9 +196,49 @@ describe('MatchPanel — actions', () => {
         const { onEndTurn } = renderPanel({ isMyTurn: false })
         within(screen.getByRole('group')).getAllByRole('button').forEach(b => expect(b).toBeDisabled())
         const endTurn = screen.getByRole('button', { name: 'endTurn' })
-        expect(endTurn).toBeDisabled()
+        expect(endTurn).toHaveAttribute('aria-disabled', 'true')
         fireEvent.click(endTurn)
         expect(onEndTurn).not.toHaveBeenCalled()
+    })
+
+    it('keeps one End turn button through the turn change, so the keyboard focus stays in the panel', () => {
+        const { rerender } = renderPanel()
+        const endTurn = screen.getByTestId('end-turn')
+        endTurn.focus()
+        rerender(
+            <GameI18nProvider t={t}>
+                <MatchPanel back={{ label: 'Menú', onClick: () => {} }} isMyTurn={false} onEndTurn={() => {}} userSide="white"
+                    offTurnAction={{ label: 'Skip', onClick: () => {} }} />
+            </GameI18nProvider>,
+        )
+        expect(screen.getByTestId('end-turn')).toBe(endTurn)
+        expect(endTurn).toHaveTextContent('Skip')
+        expect(endTurn).toHaveFocus()
+    })
+
+    it('offers no move to a piece that already moved this turn', () => {
+        const s = useGameStore.getState().boardState!
+        const h = holder()
+        useGameStore.setState({
+            boardState: { ...s, pieces: s.pieces.map(p => (p.id === h.id ? { ...p, hasMovedThisTurn: true } : p)) },
+            selectedPieceId: h.id,
+        })
+        renderPanel()
+        const [move, pass] = within(screen.getByRole('group')).getAllByRole('button')
+        expect(move).toBeDisabled()
+        expect(pass).toBeEnabled()
+    })
+
+    it('offers no pass to a holder that already passed this turn', () => {
+        const s = useGameStore.getState().boardState!
+        const h = holder()
+        useGameStore.setState({
+            boardState: { ...s, pieces: s.pieces.map(p => (p.id === h.id ? { ...p, passUsedOnTurn: s.turnNumber } : p)) },
+            selectedPieceId: h.id,
+        })
+        renderPanel()
+        const [, pass] = within(screen.getByRole('group')).getAllByRole('button')
+        expect(pass).toBeDisabled()
     })
 
     it('puts the off-turn action in End turn\'s place', () => {
@@ -151,16 +260,25 @@ describe('describeHistoryEntry', () => {
     it('tells the player\'s own moves as theirs', () => {
         expect(describeHistoryEntry(entry({ type: 'pass' }), t, 'white', 'Rookie')).toMatch(/^history\.last\.mine\.pass\(/)
         expect(describeHistoryEntry(entry({ type: 'goal', pieceSide: 'black' }), t, 'black', 'Rookie')).toMatch(/^history\.last\.mine\.goal\(/)
-        expect(describeHistoryEntry(entry({ type: 'tackle', pieceSide: 'black' }), t, 'white', 'Rookie')).toMatch(/^history\.last\.rival\.tackle\(Rookie\|/)
+        expect(describeHistoryEntry(entry({ type: 'tackle', pieceSide: 'black' }), t, 'white', 'Rookie')).toMatch(/^history\.last\.rival\.tackle\(\u2068Rookie\u2069\|/)
     })
 
     it('tells an interception by the side that cut the pass', () => {
         expect(describeHistoryEntry(entry({ type: 'interception', pieceSide: 'black' }), t, 'white', 'Rookie')).toMatch(/^history\.last\.mine\.interception\(/)
-        expect(describeHistoryEntry(entry({ type: 'interception', pieceSide: 'white' }), t, 'white', 'Rookie')).toMatch(/^history\.last\.rival\.interception\(Rookie\|/)
+        expect(describeHistoryEntry(entry({ type: 'interception', pieceSide: 'white' }), t, 'white', 'Rookie')).toMatch(/^history\.last\.rival\.interception\(\u2068Rookie\u2069\|/)
     })
 
     it('names the rival «Rival» without a name, and the teams without a side', () => {
-        expect(describeHistoryEntry(entry({ pieceSide: 'black' }), t, 'white')).toMatch(/^history\.last\.rival\.pass\(scoreboard\.rival\|/)
-        expect(describeHistoryEntry(entry({ pieceSide: 'black' }), t, null)).toMatch(/^history\.last\.rival\.pass\(teamBlack\|/)
+        expect(describeHistoryEntry(entry({ pieceSide: 'black' }), t, 'white')).toMatch(/^history\.last\.rival\.pass\(\u2068scoreboard\.rival\u2069\|/)
+        expect(describeHistoryEntry(entry({ pieceSide: 'black' }), t, null)).toMatch(/^history\.last\.rival\.pass\(\u2068teamBlack\u2069\|/)
+    })
+
+    it('never leaves a square blank: without a start square it names the arrival', () => {
+        expect(describeHistoryEntry(entry({ type: 'offside', from: undefined, to: { x: 3, y: 1 } }), t, 'white')).toMatch(/\|—\|/)
+    })
+
+    it('names an unnamed rival «Rival», and isolates a name so right-to-left text keeps the squares in place', () => {
+        expect(describeHistoryEntry(entry({ pieceSide: 'black' }), t, 'white', '  ')).toContain('\u2068scoreboard.rival\u2069')
+        expect(describeHistoryEntry(entry({ pieceSide: 'black' }), t, 'white', 'سارة')).toContain('\u2068سارة\u2069')
     })
 })

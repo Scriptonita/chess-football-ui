@@ -104,7 +104,10 @@ export const useGameStore = create<GameStore>((set, get) => {
 
         setBoardState: (state) => set({ boardState: state, lastChangeOrigin: 'projection' }),
         setAuthority: (authority) => set({ authority }),
-        setSelectedPieceId: (id) => set({ selectedPieceId: id }),
+        // A move/pass filter belongs to the piece it was chosen for: another piece, or
+        // none, starts without one, so a pass chosen for the holder never hides the
+        // next piece's moves (Story 8.2).
+        setSelectedPieceId: (id) => set(s => ({ selectedPieceId: id, interactionMode: id === s.selectedPieceId ? s.interactionMode : null })),
         setInteractionMode: (mode) => set({ interactionMode: mode }),
 
         /**
