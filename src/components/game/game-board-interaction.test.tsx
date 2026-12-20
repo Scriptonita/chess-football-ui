@@ -164,4 +164,17 @@ describe('GameBoard on a real position — a square that allows both asks, the s
       expect(button.querySelector('kbd')!.textContent).toBe(letter)
     }
   })
+
+  it('keeps the keyboard cursor where the player acted', () => {
+    useGameStore.setState({ selectedPieceId: holderId })
+    renderBoard()
+    const grid = screen.getByRole('grid')
+    const target = both()[0]
+    fireEvent.keyDown(grid, { key: 'ArrowRight' })
+    fireEvent.keyDown(grid, { key: 'Enter' })
+    fireEvent.keyDown(grid, { key: 'Escape' })
+    expect(screen.queryByTestId('intent-popover')).toBeNull()
+    fireEvent.keyDown(grid, { key: 'ArrowRight' })
+    expect(grid).toHaveAttribute('aria-activedescendant', cellAt({ x: target.x + 1, y: target.y }).id)
+  })
 })

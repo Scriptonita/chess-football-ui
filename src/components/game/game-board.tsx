@@ -118,6 +118,26 @@ export default function GameBoard({ userSide, showCoordinates = false, keyboardN
         setInvalidClickAt({ x, y, nonce: invalidClickNonceRef.current })
     }
     const [hoveredPassAt, setHoveredPassAt] = useState<Position | null>(null)
+
+    // The move-or-pass choice is placed by measure: a phone's board (268 px at 360 ×
+    // 740) is narrower than two 44 px buttons with their labels centred on an inner
+    // square allow. First drawn centred above the square, then slid sideways inside
+    // the board, and put under the square when there is no room above.
+    const intentRef = useRef<HTMLDivElement>(null)
+    const [intentPlace, setIntentPlace] = useState<{ at: Position | null, x: number, below: boolean }>({ at: null, x: 0, below: false })
+    useIsomorphicLayoutEffect(() => {
+        const el = intentRef.current
+        const root = el?.closest<HTMLElement>('[data-testid="board-root"]')
+        if (!el || !root || !disambiguateAt) return
+        const box = el.getBoundingClientRect()
+        const frame = root.getBoundingClientRect()
+        const margin = 4
+        const x = box.left < frame.left + margin
+            ? frame.left + margin - box.left
+            : box.right > frame.right - margin ? frame.right - margin - box.right : 0
+        const below = disambiguateAt.y === ROWS - 1 || box.top < frame.top + margin
+        setIntentPlace({ at: disambiguateAt, x: Math.round(x), below })
+    }, [disambiguateAt])
     const lastTouchAtRef = useRef(0)
 
     // Pieces currently travelling between squares (framer-motion drives the
@@ -368,8 +388,10 @@ export default function GameBoard({ userSide, showCoordinates = false, keyboardN
             case ' ': {
                 e.preventDefault()
                 const c = cursor ?? defaultCursor()
-                setCursor(c)
                 activate(c.x, c.y)
+                // A click drops the cursor; a key keeps it where the player acted, so the
+                // next arrow starts from there and not from the selected piece.
+                setCursor(c)
                 break
             }
             // Bare M / P only: Cmd+P is Print and Ctrl+M is a browser shortcut,
@@ -463,6 +485,9 @@ export default function GameBoard({ userSide, showCoordinates = false, keyboardN
                 const pieceAt = boardState.pieces.find(p => p.pos.x === x && p.pos.y === y)
                 const isCursor = keyboardNav && cursor?.x === x && cursor?.y === y
                 const isDisambiguateTarget = disambiguateAt?.x === x && disambiguateAt?.y === y
+                const placed = intentPlace.at === disambiguateAt
+                const shift = placed ? intentPlace.x : 0
+                const below = placed ? intentPlace.below : y === ROWS - 1
 
                 squares.push(
                     <div
@@ -527,16 +552,14 @@ export default function GameBoard({ userSide, showCoordinates = false, keyboardN
                                 data-testid="intent-popover"
                                 className={cn(
                                     "absolute z-50 flex gap-1 bg-bg-secondary border border-border-subtle rounded-md p-1 shadow-xl pointer-events-auto whitespace-nowrap",
-                                    // The board container is `overflow-hidden` (for its rounded
-                                    // corners), so a popover that spills past an edge gets clipped.
-                                    // Anchor it inside the board on edge columns / the top row.
-                                    y === ROWS - 1 ? "top-full mt-1" : "bottom-full mb-1",
-                                    x === 0
-                                        ? "left-0"
-                                        : x === COLS - 1
-                                            ? "right-0"
-                                            : "left-1/2 -translate-x-1/2",
+                                    // Centred on the square, above it (below on the top row); the
+                                    // layout effect then slides it inside the board, which clips
+                                    // (`overflow-hidden`, for its rounded corners).
+                                    "left-1/2 -translate-x-1/2",
+                                    below ? "top-full mt-1" : "bottom-full mb-1",
                                 )}
+                                style={{ marginLeft: shift }}
+                                ref={intentRef}
                                 onClick={e => e.stopPropagation()}
                             >
                                 <button
