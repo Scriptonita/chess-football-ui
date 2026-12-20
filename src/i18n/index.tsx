@@ -1,6 +1,6 @@
 import { createContext, useContext, type ReactNode } from 'react'
 import { MotionConfig } from 'framer-motion'
-import { SHORT_KEY, LONG_KEY, type PieceShortKey, type PieceLongKey } from '@scriptonita/chess-football-engine'
+import { SHORT_KEY, LONG_KEY, type PieceShortKey, type PieceLongKey, type MoveHistoryType } from '@scriptonita/chess-football-engine'
 
 /**
  * A translator scoped to the `game` namespace: `t('yourTurn')`, `t('move')`, …
@@ -38,6 +38,7 @@ const STATIC_I18N_KEYS = [
   'history.move',
   'history.offside',
   'history.pass',
+  'history.start',
   'history.tackle',
   'history.title',
   'history.close',
@@ -93,8 +94,18 @@ const EVENT_TOAST_I18N_KEYS: EventToastI18nKey[] = [
   'eventToast.tackle',
 ]
 
+/**
+ * `history.last.*` — the folded history's sentence, one per history entry type, told
+ * from the player («Pasaste a E4») or the rival («Rookie pasó a E4») (`match-panel.tsx`).
+ */
+const HISTORY_TYPES = ['move', 'pass', 'tackle', 'goal', 'interception', 'offside'] as const satisfies readonly MoveHistoryType[]
+type HistoryLastI18nKey = `history.last.${'mine' | 'rival'}.${(typeof HISTORY_TYPES)[number]}`
+const HISTORY_LAST_I18N_KEYS: HistoryLastI18nKey[] = (['mine', 'rival'] as const).flatMap(
+  (who) => HISTORY_TYPES.map((type) => `history.last.${who}.${type}` as HistoryLastI18nKey),
+)
+
 /** Union of every `game`-namespace key the package reads. */
-export type GameI18nKey = (typeof STATIC_I18N_KEYS)[number] | PieceI18nKey | EventToastI18nKey
+export type GameI18nKey = (typeof STATIC_I18N_KEYS)[number] | PieceI18nKey | EventToastI18nKey | HistoryLastI18nKey
 
 /**
  * Manifest of every `game`-namespace key the package's components read via `useGameT`.
@@ -107,6 +118,7 @@ export const GAME_I18N_KEYS: readonly GameI18nKey[] = [
   ...STATIC_I18N_KEYS,
   ...PIECE_I18N_KEYS,
   ...EVENT_TOAST_I18N_KEYS,
+  ...HISTORY_LAST_I18N_KEYS,
 ]
 
 /**

@@ -23,6 +23,7 @@ export { GameHints, GAME_HINT_IDS, type GameHintId } from './components/game/gam
 export { GameLayout, useGameLayout } from './components/game/game-layout'
 export { CompactScoreboard } from './components/game/compact-scoreboard'
 export { TurnStatus } from './components/game/turn-status'
+export { MatchPanel, describeHistoryEntry, type MatchPanelProps, type MatchPanelAction } from './components/game/match-panel'
 export {
   computeGameLayout, boardSize, cellFor,
   type GameLayoutResult, type LayoutMode, type LayoutInput, type BoardChrome,

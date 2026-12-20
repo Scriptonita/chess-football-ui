@@ -84,7 +84,7 @@ at 907 × 510 and 323 px at 821 × 462.
   <GameLayout
     scoreboard={<CompactScoreboard userSide={side} goalTarget={3} />}
     board={<GameBoard userSide={side} toolbar={false} />}
-    panel={<><TurnStatus isMyTurn={mine} />{/* actions, history */}</>}
+    panel={<MatchPanel back={{ label: 'Menú', onClick: leave }} isMyTurn={mine} onEndTurn={endTurn} userSide={side} />}
   />
 </div>
 ```
@@ -118,6 +118,33 @@ at 907 × 510 and 323 px at 821 × 462.
 New `game` keys: `scoreboard.you`, `scoreboard.rival`, `scoreboard.firstTo` (`{goals}`),
 `scoreboard.summary` (`{you}`, `{rival}`, `{youTeam}`, `{rivalTeam}`, `{goals}`),
 `turnStatus.yours` and `turnStatus.rival` (`{n}`).
+
+### Match panel (0.11.0)
+
+`MatchPanel` is the panel a match screen gives `GameLayout` (Story 8.2, UX-DR-I3, UX-DR-I6).
+
+- First row: the way back named by its destination (`back.label`: «Menú» in practice,
+  «Cuadro» in a championship, «Partidas» in a duel; the visible text is the accessible
+  name), the history and the shortcuts. Leaving, looking back and help are there in every
+  size.
+- Then `TurnStatus`, the ball holder and the selected piece (left out when compact), the
+  move and pass group, and End turn last, apart from the way back.
+- Move and pass are always shown, disabled until they apply to the selected piece; they
+  set the store's `interactionMode`, and a second press clears it. Selecting or
+  deselecting a piece moves no control.
+- Off turn, End turn stays disabled; `offTurnAction` takes its place instead (the SPA's
+  «skip the bot's turn»). `onEndTurn` is the host's: it confirms when AP would be lost.
+- The history shows its last event folded, as a sentence that says who did it
+  (`describeHistoryEntry`: «Rookie interceptó en E6», «Pasaste a E4»), or the start of the
+  match. Open, it is a layer over the panel under the first row: it pushes nothing and
+  never covers the board. Escape closes it and returns the focus to its button; a click
+  outside closes it.
+- `userSide` says whose moves are «yours»; `rivalName` names the rival (default «Rival»).
+  With `userSide: null` the teams are named instead.
+
+New `game` keys: `history.start`, and `history.last.{mine,rival}.{move,pass,tackle,goal,interception,offside}`
+(`{name}`, `{piece}`, `{from}`, `{to}`). An interception is told by the side that cut the
+pass (the engine records it under the passer).
 
 ## Store: authority and the local move event
 
