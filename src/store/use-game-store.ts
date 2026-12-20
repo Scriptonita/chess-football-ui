@@ -102,7 +102,13 @@ export const useGameStore = create<GameStore>((set, get) => {
     return {
         ...INITIAL,
 
-        setBoardState: (state) => set({ boardState: state, lastChangeOrigin: 'projection' }),
+        // A selection belongs to the turn it was made in: when the turn passes (the
+        // rival's board arrives, a bot plays) nothing stays selected (Story 8.4).
+        setBoardState: (state) => set(s => ({
+            boardState: state,
+            lastChangeOrigin: 'projection',
+            ...(s.boardState?.turn !== state?.turn ? { selectedPieceId: null, interactionMode: null } : {}),
+        })),
         setAuthority: (authority) => set({ authority }),
         // A move/pass filter belongs to the piece it was chosen for: another piece, or
         // none, starts without one, so a pass chosen for the holder never hides the
@@ -151,6 +157,6 @@ export const useGameStore = create<GameStore>((set, get) => {
             }
         }),
 
-        endTurn: () => act('endTurn', (state) => ({ boardState: applyEndTurn(state.boardState!) })),
+        endTurn: () => act('endTurn', (state) => ({ boardState: applyEndTurn(state.boardState!), selectedPieceId: null, interactionMode: null })),
     }
 })

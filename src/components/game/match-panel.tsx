@@ -7,7 +7,6 @@ import { useGameT, type GameTranslator } from '../../i18n'
 import { cn } from '../../lib/utils'
 import { isModalOpen } from '../../lib/use-dialog-a11y'
 import { Button } from '../ui/button'
-import { BallHolderChip } from './ball-holder-chip'
 import { Football } from './football'
 import { useGameLayout, useIsomorphicLayoutEffect } from './game-layout'
 import { KeyboardShortcutsButton } from './keyboard-shortcuts'
@@ -160,8 +159,8 @@ export function MatchPanel({
                 {/* Under the open history these controls are out of reach of the keyboard
                     and the screen reader too: inert, not just covered. */}
                 <div className="flex flex-col gap-3" inert={historyOpen}>
-                    {/* The board's toolbar is off in a match: its ball-holder chip lives here. */}
-                    {!compact && <div className="h-7 flex items-center"><BallHolderChip /></div>}
+                    {/* The selection and the ball in one message (Story 8.4): the board's
+                        toolbar is off in a match, and its ball-holder chip said it twice. */}
                     {!compact && <SelectedPieceDetail isMyTurn={isMyTurn} />}
                     <ModeGroup isMyTurn={isMyTurn} />
                     <div className="pt-2">

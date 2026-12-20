@@ -189,6 +189,28 @@ New `game` keys: `rivalCard.viewCard`, `rivalCard.viewData`, `rivalCard.kind.bot
 `rivalCard.level.{beginner,intermediate,advanced,expert,legendary}` (every difficulty the
 engine's catalog uses: a new one fails to compile in `i18n/index.tsx`).
 
+### Selection, ball and destinations (0.11.0)
+
+Story 8.4 (RI-37, UX-DR-I8):
+
+- `SelectedPieceDetail` says the selection and the ball in one message: the selected
+  piece and its square, then «Lleva el balón» when it carries it, or where the ball is
+  («Balón: Dama · E6», «Balón suelto · C7»), also with nothing selected. It says in
+  words what the piece used this turn («Ya se movió», «Ya pasó»). `MatchPanel` no
+  longer shows `BallHolderChip` above it; the chip, still used by the board's toolbar,
+  now gives the holder's square.
+- Destinations come from the engine (`getValidMoves`, `getValidPasses`), only for the
+  side to move; any other square does nothing. The store drops the selection and the
+  move/pass mode when the turn passes (`endTurn`, or a board of the other turn).
+- A square that allows both asks: a group of two 44 px buttons, «Desplazar M» and
+  «Pasar P» (`aria-keyshortcuts`), announced to screen readers. The same by touch,
+  click or keyboard (Enter, then M or P); a mode chosen in the panel applies without
+  asking.
+
+New `game` keys: `selectedPiece.alreadyPassed`, `selectedPiece.ballAt` (`{piece}`,
+`{square}`), `selectedPiece.ballLoose` (`{square}`) and `square.chooseIntent`
+(`{square}`).
+
 ### Retired in 0.11.0
 
 `Scoreboard`, `MiniScoreboard`, `PlayerIdentity`, `TurnBanner`, `ActionPoints`,

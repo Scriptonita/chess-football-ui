@@ -338,3 +338,24 @@ describe('useGameStore — reset', () => {
     expect(useGameStore.getState().interactionMode).toBeNull()
   })
 })
+
+describe('useGameStore — a selection belongs to its turn (Story 8.4)', () => {
+  it('drops the selection and the mode when the turn passes, by ending it or by a new board', () => {
+    const board = getInitialBoardState('white')
+    const holder = board.ball.holderId!
+    useGameStore.setState({ boardState: board, selectedPieceId: holder, interactionMode: 'pass' })
+    useGameStore.getState().endTurn()
+    expect(useGameStore.getState()).toMatchObject({ selectedPieceId: null, interactionMode: null })
+
+    useGameStore.setState({ boardState: board, selectedPieceId: holder, interactionMode: 'move' })
+    useGameStore.getState().setBoardState({ ...board, turn: 'black' })
+    expect(useGameStore.getState()).toMatchObject({ selectedPieceId: null, interactionMode: null })
+  })
+
+  it('keeps them for a board of the same turn', () => {
+    const board = getInitialBoardState('white')
+    useGameStore.setState({ boardState: board, selectedPieceId: board.ball.holderId, interactionMode: 'move' })
+    useGameStore.getState().setBoardState({ ...board })
+    expect(useGameStore.getState()).toMatchObject({ selectedPieceId: board.ball.holderId, interactionMode: 'move' })
+  })
+})

@@ -1,5 +1,6 @@
 import { describe, it, expect, beforeEach } from 'vitest'
 import { render, screen } from '@testing-library/react'
+import { GameI18nProvider } from '../../i18n'
 import { SelectedPieceDetail } from './selected-piece-detail'
 import { useGameStore, getInitialBoardState } from '../../store/use-game-store'
 
@@ -21,5 +22,47 @@ describe('SelectedPieceDetail', () => {
 
     expect(empty).toBeDefined()
     expect(selected).toBe(empty)
+  })
+})
+
+// The selection and the ball in one message (Story 8.4, RI-37).
+describe('SelectedPieceDetail — the selection and the ball', () => {
+  const t = (key: string, values?: Record<string, unknown>) =>
+    values ? `${key}(${Object.entries(values).map(([k, v]) => `${k}=${v}`).join(',')})` : key
+  const show = () => render(<GameI18nProvider t={t}><SelectedPieceDetail isMyTurn /></GameI18nProvider>)
+  const board = () => useGameStore.getState().boardState!
+
+  it('says once that the selected piece carries the ball', () => {
+    useGameStore.setState({ selectedPieceId: board().ball.holderId })
+    show()
+    expect(screen.getByTestId('ball-line')).toHaveTextContent('selectedPiece.hasBall')
+    expect(screen.getAllByTestId('ball-line')).toHaveLength(1)
+    expect(screen.getByRole('status')).toHaveTextContent('selectedPiece.atSquare(square=E6)')
+  })
+
+  it('names both squares when another piece carries it', () => {
+    const knight = board().pieces.find(p => p.side === 'white' && p.type === 'knight')!
+    useGameStore.setState({ selectedPieceId: knight.id })
+    show()
+    expect(screen.getByRole('status')).toHaveTextContent(`selectedPiece.atSquare(square=${String.fromCharCode(65 + knight.pos.x)}${knight.pos.y + 1})`)
+    expect(screen.getByTestId('ball-line')).toHaveTextContent('selectedPiece.ballAt(piece=pieces.queen,square=E6)')
+  })
+
+  it('says where the ball is with nothing selected, and where it lies when loose', () => {
+    const { unmount } = show()
+    expect(screen.getByTestId('ball-line')).toHaveTextContent('selectedPiece.ballAt(piece=pieces.queen,square=E6)')
+    unmount()
+    useGameStore.setState({ boardState: { ...board(), ball: { holderId: null, pos: { x: 2, y: 6 } } } })
+    show()
+    expect(screen.getByTestId('ball-line')).toHaveTextContent('selectedPiece.ballLoose(square=C7)')
+  })
+
+  it('says what the piece has used this turn, in words', () => {
+    const holder = board().pieces.find(p => p.id === board().ball.holderId)!
+    const used = { ...holder, hasMovedThisTurn: true, passUsedOnTurn: board().turnNumber ?? 1 }
+    useGameStore.setState({ boardState: { ...board(), pieces: board().pieces.map(p => (p.id === holder.id ? used : p)) }, selectedPieceId: holder.id })
+    show()
+    expect(screen.getByRole('status')).toHaveTextContent('selectedPiece.alreadyMoved')
+    expect(screen.getByRole('status')).toHaveTextContent('selectedPiece.alreadyPassed')
   })
 })

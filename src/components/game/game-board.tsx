@@ -187,7 +187,9 @@ export default function GameBoard({ userSide, showCoordinates = false, keyboardN
     const validMoves = useMemo(() => {
         if (!boardState || interactionMode === 'pass') return []
         const sp = boardState.pieces.find(p => p.id === selectedPieceId)
-        if (sp && !sp.hasMovedThisTurn) {
+        // Only the side to move has destinations: a selection the turn left behind
+        // offers nothing to act on (Story 8.4).
+        if (sp && sp.side === boardState.turn && !sp.hasMovedThisTurn) {
             return getValidMoves(sp, boardState)
         }
         return []
@@ -196,7 +198,7 @@ export default function GameBoard({ userSide, showCoordinates = false, keyboardN
     const validPasses = useMemo(() => {
         if (!boardState || interactionMode === 'move') return []
         const sp = boardState.pieces.find(p => p.id === selectedPieceId)
-        if (sp && boardState.ball.holderId === sp.id) {
+        if (sp && sp.side === boardState.turn && boardState.ball.holderId === sp.id) {
             return getValidPasses(sp, boardState)
         }
         return []
@@ -516,7 +518,13 @@ export default function GameBoard({ userSide, showCoordinates = false, keyboardN
                         )}
 
                         {isDisambiguateTarget && selectedPieceId && (
+                            // The square allows both: the player says which (RI-37). The same
+                            // two choices by touch, click or keyboard (M / P), and the letters
+                            // are on the buttons so the keyboard route is visible.
                             <div
+                                role="group"
+                                aria-label={t('square.chooseIntent', { square: squareName({ x, y }) })}
+                                data-testid="intent-popover"
                                 className={cn(
                                     "absolute z-50 flex gap-1 bg-bg-secondary border border-border-subtle rounded-md p-1 shadow-xl pointer-events-auto whitespace-nowrap",
                                     // The board container is `overflow-hidden` (for its rounded
@@ -532,18 +540,24 @@ export default function GameBoard({ userSide, showCoordinates = false, keyboardN
                                 onClick={e => e.stopPropagation()}
                             >
                                 <button
-                                    className="flex items-center gap-1 px-2 py-1 rounded text-[11px] font-semibold font-inter text-move-highlight bg-move-highlight/10 hover:bg-move-highlight/20 transition-colors"
+                                    type="button"
+                                    aria-keyshortcuts="M"
+                                    className="min-h-11 min-w-11 flex items-center gap-1.5 px-3 rounded text-xs font-semibold font-inter text-move-highlight bg-move-highlight/10 hover:bg-move-highlight/20 transition-colors motion-reduce:transition-none focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent-green"
                                     onClick={() => { movePiece(selectedPieceId, { x, y }); setDisambiguateAt(null) }}
                                 >
-                                    <Move size={11} strokeWidth={2} />
+                                    <Move size={12} strokeWidth={2} aria-hidden="true" />
                                     {t('move')}
+                                    <kbd aria-hidden="true" className="font-mono text-[10px] opacity-70">M</kbd>
                                 </button>
                                 <button
-                                    className="flex items-center gap-1 px-2 py-1 rounded text-[11px] font-semibold font-inter text-pass-highlight bg-pass-highlight/10 hover:bg-pass-highlight/20 transition-colors"
+                                    type="button"
+                                    aria-keyshortcuts="P"
+                                    className="min-h-11 min-w-11 flex items-center gap-1.5 px-3 rounded text-xs font-semibold font-inter text-pass-highlight bg-pass-highlight/10 hover:bg-pass-highlight/20 transition-colors motion-reduce:transition-none focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent-green"
                                     onClick={() => { passBall({ x, y }); setDisambiguateAt(null) }}
                                 >
-                                    <span className="w-3 h-3 inline-flex"><Football /></span>
+                                    <span className="w-3 h-3 inline-flex" aria-hidden="true"><Football /></span>
                                     {t('pass')}
+                                    <kbd aria-hidden="true" className="font-mono text-[10px] opacity-70">P</kbd>
                                 </button>
                             </div>
                         )}
@@ -610,6 +624,11 @@ export default function GameBoard({ userSide, showCoordinates = false, keyboardN
                 >
                     {renderRows()}
                 </div>
+
+                {/* The choice is asked where the focus is not (the grid keeps it): say it. */}
+                <p className="sr-only" role="status" aria-live="polite">
+                    {disambiguateAt && selectedPieceId ? t('square.chooseIntent', { square: squareName(disambiguateAt) }) : ''}
+                </p>
 
                 {/* Turf grain + stadium light: decorative, click-through. */}
                 <GrassOverlay />
