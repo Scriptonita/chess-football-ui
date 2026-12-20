@@ -88,6 +88,14 @@ describe('TurnStatus (UX-DR-I1)', () => {
     expect(live).toHaveAttribute('aria-atomic', 'true')
   })
 
+  it('marks the action points with a crown when the king must release the ball', () => {
+    setBoard()
+    const { rerender } = withI18n(<TurnStatus isMyTurn />)
+    expect(screen.queryByTestId('king-must-release')).toBeNull()
+    rerender(<GameI18nProvider t={t}><TurnStatus isMyTurn kingMustRelease /></GameI18nProvider>)
+    expect(screen.getByTestId('king-must-release')).toBeInTheDocument()
+  })
+
   it('falls back to the default action-point cap on an old board', () => {
     setBoard({ actionPoints: 3, maxActionPoints: undefined })
     withI18n(<TurnStatus isMyTurn />)

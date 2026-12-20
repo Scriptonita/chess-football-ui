@@ -1,4 +1,4 @@
-import { Zap } from 'lucide-react'
+import { Crown, Zap } from 'lucide-react'
 import { useGameStore, DEFAULT_MAX_AP } from '../../store/use-game-store'
 import { cn } from '../../lib/utils'
 import { useGameT } from '../../i18n'
@@ -7,6 +7,8 @@ interface TurnStatusProps {
     isMyTurn: boolean
     /** Replaces "Turno del rival" (e.g. "El bot está jugando"). */
     waitingLabel?: string
+    /** The king holds the ball and must release it this turn: a crown joins the AP. */
+    kingMustRelease?: boolean
     className?: string
 }
 
@@ -15,7 +17,7 @@ interface TurnStatusProps {
  * «⚡ 4/5 PA», or the rival's turn. It is the live region that announces whose turn
  * it is, so it stays mounted; the action points only show on the player's turn.
  */
-export function TurnStatus({ isMyTurn, waitingLabel, className }: TurnStatusProps) {
+export function TurnStatus({ isMyTurn, waitingLabel, kingMustRelease = false, className }: TurnStatusProps) {
     const t = useGameT()
     const boardState = useGameStore(s => s.boardState)
     if (!boardState) return null
@@ -42,6 +44,7 @@ export function TurnStatus({ isMyTurn, waitingLabel, className }: TurnStatusProp
                     aria-label={t('actionPointsAriaLabel', { remaining: actionPoints, total: max })}
                     className="flex items-center gap-1 shrink-0 font-mono text-sm text-move-highlight tabular-nums"
                 >
+                    {kingMustRelease && <Crown size={14} data-testid="king-must-release" className="fill-current" aria-hidden="true" />}
                     <Zap size={14} aria-hidden="true" />
                     {actionPoints}/{max} {t('actionPointsShort')}
                 </span>
