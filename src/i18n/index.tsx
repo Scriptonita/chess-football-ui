@@ -55,6 +55,7 @@ const STATIC_I18N_KEYS = [
   'scoreboard.you',
   'selectedPiece.alreadyMoved',
   'selectedPiece.alreadyPassed',
+  'selectedPiece.alreadyMovedAndPassed',
   'selectedPiece.atSquare',
   'selectedPiece.ballAt',
   'selectedPiece.ballLoose',

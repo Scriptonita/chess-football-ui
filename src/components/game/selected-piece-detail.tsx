@@ -34,10 +34,9 @@ interface SelectedPieceDetailProps {
  * says so; when another piece does, that piece and its square; with nothing selected,
  * still where the ball is. It also says what the piece has used this turn.
  */
-// Both states share one height (the 48 px piece disc plus padding and border), so
-// selecting a piece never resizes a panel, and with it the board (Story 8.1).
-// One fixed height in both states, whatever the column width: texts truncate rather
-// than wrap, so selecting a piece never resizes the panel (Story 8.2).
+// Both states share one height, whatever the column width: texts truncate rather
+// than wrap, so selecting a piece never resizes a panel, and with it the board
+// (Stories 8.1 and 8.2).
 const DETAIL_HEIGHT = 'h-[74px] overflow-hidden'
 
 /** «Balón: Dama · E6», «Balón suelto · E5», or null when the selected piece has it. */
@@ -45,14 +44,23 @@ function ballLine(board: BoardState, selected: Piece | undefined, t: GameTransla
     const holder = board.pieces.find(p => p.id === board.ball.holderId)
     if (holder && holder.id === selected?.id) return null
     if (holder) return t('selectedPiece.ballAt', { piece: t(`pieces.${LONG_KEY[holder.type]}`), square: squareName(holder.pos) })
+    if (!board.ball.pos) return null
     return t('selectedPiece.ballLoose', { square: squareName(board.ball.pos) })
 }
 
-function BallLine({ text }: { text: string }) {
+// The piece (a 40 px disc, its name and square) over the ball line: 40 + 2 + 14 px
+// fill the card's 56 px inside its padding and border.
+const LINE = 'font-mono text-[11px] leading-tight'
+const CARD = 'px-3 py-2 flex flex-col justify-center gap-0.5'
+
+function BallLine({ text, own = false }: { text: string, own?: boolean }) {
     return (
-        <span data-testid="ball-line" className="flex items-center gap-1.5 min-w-0 font-mono text-[11px] text-fg-secondary">
+        <span
+            data-testid="ball-line"
+            className={cn('flex items-center gap-1.5 min-w-0', LINE, own ? 'font-semibold text-pass-highlight' : 'text-fg-secondary')}
+        >
             <span className="w-3 h-3 inline-flex shrink-0" aria-hidden="true"><Football /></span>
-            <span className="truncate">{text}</span>
+            <span data-testid="ball-line-text" className="truncate">{text}</span>
         </span>
     )
 }
@@ -74,81 +82,72 @@ export function SelectedPieceDetail({ isMyTurn, className }: SelectedPieceDetail
                 data-testid="selected-piece-detail"
                 className={cn(
                     'rounded-xl bg-bg-surface/40 border border-dashed border-border-subtle',
-                    'px-4 py-3 flex items-center gap-3', DETAIL_HEIGHT,
+                    CARD, DETAIL_HEIGHT,
                     className,
                 )}
-                role="status"
-                aria-live="polite"
             >
-                <ShieldQuestion size={20} className="text-fg-muted shrink-0" aria-hidden="true" />
-                <div className="flex flex-col gap-1 min-w-0">
-                    <span className="font-mono text-[11px] text-fg-muted truncate">
+                <div className="flex items-center gap-3 min-w-0 min-h-10">
+                    <ShieldQuestion size={20} className="text-fg-muted shrink-0" aria-hidden="true" />
+                    <span className={cn(LINE, 'text-fg-muted min-w-0', ball ? 'truncate' : 'line-clamp-2')}>
                         {t('selectedPiece.empty')}
                     </span>
-                    {ball && <BallLine text={ball} />}
                 </div>
+                {ball && <BallLine text={ball} />}
             </div>
         )
     }
 
     const Icon = PIECE_ICON[piece.type] ?? ShieldQuestion
     const longName = t(`pieces.${LONG_KEY[piece.type]}`)
-    const square = squareName(piece.pos)
-    const movedThisTurn = piece.hasMovedThisTurn && isMyTurn
-    const passedThisTurn = hasPassedThisTurn(piece, boardState) && isMyTurn
+    const where = t('selectedPiece.atSquare', { square: squareName(piece.pos) })
+    // What the piece has used this turn, in words (never by colour alone), on the
+    // square's line.
+    const moved = piece.hasMovedThisTurn && isMyTurn
+    const passed = hasPassedThisTurn(piece, boardState) && isMyTurn
+    const used = moved && passed ? t('selectedPiece.alreadyMovedAndPassed')
+        : moved ? t('selectedPiece.alreadyMoved')
+            : passed ? t('selectedPiece.alreadyPassed') : null
 
     return (
         <div
             data-testid="selected-piece-detail"
             className={cn(
                 'rounded-xl bg-bg-surface border border-border-subtle',
-                'px-4 py-3 flex items-center gap-4', DETAIL_HEIGHT,
+                CARD, DETAIL_HEIGHT,
                 className,
             )}
-            role="status"
-            aria-live="polite"
         >
-            <div
-                className={cn(
-                    'w-12 h-12 shrink-0 rounded-full flex items-center justify-center',
-                    piece.side === 'white' ? 'bg-white text-black' : 'bg-fg-primary/90 text-bg-primary',
-                )}
-            >
-                <Icon size={26} strokeWidth={1.75} aria-hidden="true" />
-            </div>
-
-            <div className="flex flex-col min-w-0 flex-1 gap-1">
-                <span className="font-anton text-base text-fg-primary leading-none uppercase tracking-[0.5px] truncate">
-                    {longName}
-                </span>
-                <span className="font-mono text-[11px] text-fg-muted truncate">
-                    {t('selectedPiece.atSquare', { square })}
-                </span>
-                {/* One message: the ball with this piece, or where it is. */}
-                {ball
-                    ? <BallLine text={ball} />
-                    : (
-                        <span data-testid="ball-line" className="flex items-center gap-1.5 min-w-0 font-mono text-[11px] font-semibold text-pass-highlight">
-                            <span className="w-3 h-3 inline-flex shrink-0" aria-hidden="true"><Football /></span>
-                            <span className="truncate">{t('selectedPiece.hasBall')}</span>
-                        </span>
+            {/* Only the selection is announced: the ball line changes with every pass. */}
+            <span className="sr-only" role="status" aria-live="polite">
+                {[longName, where, used].filter(Boolean).join(' · ')}
+            </span>
+            <div className="flex items-center gap-3 min-w-0">
+                <div
+                    aria-hidden="true"
+                    className={cn(
+                        'w-10 h-10 shrink-0 rounded-full flex items-center justify-center',
+                        piece.side === 'white' ? 'bg-white text-black' : 'bg-fg-primary/90 text-bg-primary',
                     )}
-            </div>
-
-            {(movedThisTurn || passedThisTurn) && (
-                <div className="flex flex-col items-end gap-1 shrink-0">
-                    {movedThisTurn && (
-                        <span className="font-mono text-[10px] text-fg-muted uppercase tracking-[0.5px] whitespace-nowrap">
-                            {t('selectedPiece.alreadyMoved')}
-                        </span>
-                    )}
-                    {passedThisTurn && (
-                        <span className="font-mono text-[10px] text-fg-muted uppercase tracking-[0.5px] whitespace-nowrap">
-                            {t('selectedPiece.alreadyPassed')}
-                        </span>
-                    )}
+                >
+                    <Icon size={22} strokeWidth={1.75} aria-hidden="true" />
                 </div>
-            )}
+                <div className="flex flex-col min-w-0 flex-1 gap-1">
+                    <span className="font-anton text-base text-fg-primary leading-none uppercase tracking-[0.5px] truncate">
+                        {longName}
+                    </span>
+                    {/* The square alone (the announcement says «Casilla C5»): the
+                        narrowest column, 240 px, keeps «C5 · ya movió y pasó» whole. */}
+                    <span data-testid="selected-piece-square" className={cn(LINE, 'text-fg-muted truncate')}>
+                        {squareName(piece.pos)}
+                        {used && <span data-testid="selected-piece-used" className="text-fg-secondary">{' · '}{used}</span>}
+                    </span>
+                </div>
+            </div>
+            {/* One message: the ball with this piece, or where it is; the card's whole
+                width, so a 240 px column never cuts the square off. */}
+            {ball
+                ? <BallLine text={ball} />
+                : <BallLine text={t('selectedPiece.hasBall')} own />}
         </div>
     )
 }

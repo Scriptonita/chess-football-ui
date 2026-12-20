@@ -70,6 +70,9 @@ hand-tuned for the webapp's grass and visibly wrong against the CrazyGames pitch
 `--ball-color` joins the contract in 0.10.0: the ball was a hardcoded sky blue, the same
 hue as `--pass-highlight`, while both apps defined a `--ball-color` nobody read.
 
+`--ball-holder` joins it in 0.11.0: the ring round the piece that carries the ball was a
+raw orange. The selection's pulse now uses `--accent-green-light`.
+
 ## Board layout (0.11.0)
 
 `GameLayout` lays out the scoreboard, the board and the panel from the size of its own

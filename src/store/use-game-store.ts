@@ -1,6 +1,6 @@
 import { create } from 'zustand'
 import type { BoardState, Position } from '@scriptonita/chess-football-engine'
-import { applyMove, applyPass, applyEndTurn, getValidMoves, getValidPasses } from '@scriptonita/chess-football-engine'
+import { applyMove, applyPass, applyEndTurn, getValidMoves, getValidPasses, hasPassedThisTurn } from '@scriptonita/chess-football-engine'
 
 // The canonical kickoff position lives in the engine (rules-adjacent). Re-exported
 // here so app imports from `@scriptonita/chess-football-ui/store` keep working.
@@ -77,6 +77,17 @@ const INITIAL = {
     lastChangeOrigin: 'reset',
 } satisfies Pick<GameStore, 'boardState' | 'selectedPieceId' | 'interactionMode' | 'authority' | 'lastChangeOrigin'>
 
+/**
+ * Whether two boards are the same moment of play: same side to move, same turn and
+ * same score. A selection and a move/pass mode belong to one moment: a new turn, a
+ * skipped one (a resync), a goal and its kickoff all drop them (Story 8.4).
+ */
+function sameMoment(a: BoardState | null, b: BoardState | null): boolean {
+    return !!a && !!b && a.turn === b.turn && (a.turnNumber ?? 1) === (b.turnNumber ?? 1)
+        && a.score.white === b.score.white && a.score.black === b.score.black
+}
+const NO_SELECTION = { selectedPieceId: null, interactionMode: null } as const
+
 export const useGameStore = create<GameStore>((set, get) => {
     // Applies an action of the local player and, only if the store accepted it,
     // tells the listeners once the new board is in place.
@@ -86,7 +97,9 @@ export const useGameStore = create<GameStore>((set, get) => {
         const previous = state.boardState
         const patch = apply(state)
         if (!patch?.boardState) return
-        set({ ...patch, lastChangeOrigin: 'local' })
+        // An action that ends the turn (the last AP, an interception, an offside) or
+        // scores leaves nothing selected, whatever the action itself kept.
+        set({ ...patch, ...(sameMoment(previous, patch.boardState) ? {} : NO_SELECTION), lastChangeOrigin: 'local' })
         const event = { action, previous, boardState: patch.boardState }
         // One failing listener must not keep the others (a save) from hearing the
         // move, nor throw into the board's click handler: report it on its own.
@@ -107,7 +120,7 @@ export const useGameStore = create<GameStore>((set, get) => {
         setBoardState: (state) => set(s => ({
             boardState: state,
             lastChangeOrigin: 'projection',
-            ...(s.boardState?.turn !== state?.turn ? { selectedPieceId: null, interactionMode: null } : {}),
+            ...(sameMoment(s.boardState, state) ? {} : NO_SELECTION),
         })),
         setAuthority: (authority) => set({ authority }),
         // A move/pass filter belongs to the piece it was chosen for: another piece, or
@@ -149,14 +162,18 @@ export const useGameStore = create<GameStore>((set, get) => {
             if (!getValidPasses(holder, board).some(m => samePos(m, to))) return null
 
             const { boardState, forcedTurnEnd } = applyPass(board, to)
-            const keepSelection = !forcedTurnEnd && boardState.ball.holderId
+            // The receiver stays selected to chain the pass, only if it is still this
+            // side's turn and the ball is still this side's (`act` drops it otherwise).
+            const receiver = boardState.pieces.find(p => p.id === boardState.ball.holderId)
+            const keep = !forcedTurnEnd && receiver && receiver.side === board.turn ? receiver : null
             return {
                 boardState,
-                selectedPieceId: keepSelection ? boardState.ball.holderId : null,
-                interactionMode: keepSelection ? 'pass' : null,
+                selectedPieceId: keep ? keep.id : null,
+                // A receiver that already passed this turn can only move: no pass filter.
+                interactionMode: keep && !hasPassedThisTurn(keep, boardState) ? 'pass' : null,
             }
         }),
 
-        endTurn: () => act('endTurn', (state) => ({ boardState: applyEndTurn(state.boardState!), selectedPieceId: null, interactionMode: null })),
+        endTurn: () => act('endTurn', (state) => ({ boardState: applyEndTurn(state.boardState!) })),
     }
 })

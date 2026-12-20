@@ -121,24 +121,48 @@ export default function GameBoard({ userSide, showCoordinates = false, keyboardN
 
     // The move-or-pass choice is placed by measure: a phone's board (268 px at 360 ×
     // 740) is narrower than two 44 px buttons with their labels centred on an inner
-    // square allow. First drawn centred above the square, then slid sideways inside
-    // the board, and put under the square when there is no room above.
+    // square allow. Centred on its square, slid sideways inside the pitch, above the
+    // square or below it when only there is room. Measured again whenever the board
+    // resizes (rotation, layout switch) while it is open.
     const intentRef = useRef<HTMLDivElement>(null)
-    const [intentPlace, setIntentPlace] = useState<{ at: Position | null, x: number, below: boolean }>({ at: null, x: 0, below: false })
+    const [intentPlace, setIntentPlace] = useState<{ at: Position | null, x: number, below: boolean, maxWidth?: number }>({ at: null, x: 0, below: false })
+    const layoutCell = gameLayout?.layout.cell
     useIsomorphicLayoutEffect(() => {
         const el = intentRef.current
-        const root = el?.closest<HTMLElement>('[data-testid="board-root"]')
-        if (!el || !root || !disambiguateAt) return
-        const box = el.getBoundingClientRect()
-        const frame = root.getBoundingClientRect()
-        const margin = 4
-        const x = box.left < frame.left + margin
-            ? frame.left + margin - box.left
-            : box.right > frame.right - margin ? frame.right - margin - box.right : 0
-        const below = disambiguateAt.y === ROWS - 1 || box.top < frame.top + margin
-        setIntentPlace({ at: disambiguateAt, x: Math.round(x), below })
-    }, [disambiguateAt])
+        const square = el?.parentElement
+        const pitch = el?.closest<HTMLElement>('[data-board-pitch]')
+        if (!el || !square || !pitch || !disambiguateAt) return
+        const at = disambiguateAt
+        const place = () => {
+            // Screen px per CSS px: an ancestor's transform scales the rects, not the margin.
+            const scale = el.offsetWidth ? el.getBoundingClientRect().width / el.offsetWidth : 1
+            const c = square.getBoundingClientRect()
+            const f = pitch.getBoundingClientRect()
+            const margin = 4 * scale
+            const maxWidth = Math.max(0, f.width / scale - 8)
+            const w = Math.min(el.offsetWidth, maxWidth) * scale
+            const h = el.offsetHeight * scale
+            const centred = c.left + c.width / 2 - w / 2
+            const left = Math.max(f.left + margin, Math.min(centred, f.right - margin - w))
+            const roomAbove = c.top - margin - h >= f.top + margin
+            const roomBelow = c.bottom + margin + h <= f.bottom - margin
+            const next = { at, x: Math.round((left - centred) / scale), below: !roomAbove && roomBelow, maxWidth }
+            setIntentPlace(prev => (prev.at === at && prev.x === next.x && prev.below === next.below && prev.maxWidth === next.maxWidth ? prev : next))
+        }
+        place()
+        if (typeof ResizeObserver === 'undefined') return
+        const ro = new ResizeObserver(place)
+        ro.observe(pitch)
+        return () => ro.disconnect()
+    }, [disambiguateAt, layoutCell])
     const lastTouchAtRef = useRef(0)
+    const gridRef = useRef<HTMLDivElement>(null)
+
+    // The choice belongs to the board, the selection and the mode it was asked on: any
+    // change (the turn passes, the rival plays, a mode is chosen) closes it.
+    useEffect(() => {
+        setDisambiguateAt(null)
+    }, [boardState, selectedPieceId, interactionMode])
 
     // Pieces currently travelling between squares (framer-motion drives the
     // slide; this only toggles the lift/shadow cue on GamePiece).
@@ -209,20 +233,20 @@ export default function GameBoard({ userSide, showCoordinates = false, keyboardN
         const sp = boardState.pieces.find(p => p.id === selectedPieceId)
         // Only the side to move has destinations: a selection the turn left behind
         // offers nothing to act on (Story 8.4).
-        if (sp && sp.side === boardState.turn && !sp.hasMovedThisTurn) {
+        if (sp && sp.side === boardState.turn && (userSide === null || sp.side === userSide) && !sp.hasMovedThisTurn) {
             return getValidMoves(sp, boardState)
         }
         return []
-    }, [boardState, selectedPieceId, interactionMode])
+    }, [boardState, selectedPieceId, interactionMode, userSide])
 
     const validPasses = useMemo(() => {
         if (!boardState || interactionMode === 'move') return []
         const sp = boardState.pieces.find(p => p.id === selectedPieceId)
-        if (sp && sp.side === boardState.turn && boardState.ball.holderId === sp.id) {
+        if (sp && sp.side === boardState.turn && (userSide === null || sp.side === userSide) && boardState.ball.holderId === sp.id) {
             return getValidPasses(sp, boardState)
         }
         return []
-    }, [boardState, selectedPieceId, interactionMode])
+    }, [boardState, selectedPieceId, interactionMode, userSide])
 
     if (!boardState) return null
 
@@ -370,8 +394,16 @@ export default function GameBoard({ userSide, showCoordinates = false, keyboardN
         }
     }
 
+    // The open choice, while its square still allows both for the selected piece.
+    const choiceOpen = !!disambiguateAt && !!selectedPieceId
+        && validMoves.some(m => m.x === disambiguateAt.x && m.y === disambiguateAt.y)
+        && validPasses.some(p => p.x === disambiguateAt.x && p.y === disambiguateAt.y)
+
     const handleKeyDown = (e: React.KeyboardEvent) => {
         if (!keyboardNav || replay) return
+        // A key on a control inside the grid (the move-or-pass buttons) is the
+        // control's: Enter or Space presses it. Only M, P and Escape reach the board.
+        if (e.target !== e.currentTarget && !['Escape', 'm', 'M', 'p', 'P'].includes(e.key)) return
         const step = (dx: number, dy: number) => {
             e.preventDefault()
             setCursor(c => {
@@ -398,21 +430,25 @@ export default function GameBoard({ userSide, showCoordinates = false, keyboardN
             // and both used to resolve the popover behind the user's back.
             case 'm': case 'M':
                 if (e.ctrlKey || e.metaKey || e.altKey) break
-                if (disambiguateAt && selectedPieceId) {
+                if (choiceOpen && disambiguateAt && selectedPieceId) {
                     movePiece(selectedPieceId, disambiguateAt)
                     setDisambiguateAt(null)
+                    gridRef.current?.focus()
                 }
                 break
             case 'p': case 'P':
                 if (e.ctrlKey || e.metaKey || e.altKey) break
-                if (disambiguateAt) {
+                if (choiceOpen && disambiguateAt) {
                     passBall(disambiguateAt)
                     setDisambiguateAt(null)
+                    gridRef.current?.focus()
                 }
                 break
             case 'Escape':
                 if (disambiguateAt) {
                     setDisambiguateAt(null)
+                    // From one of its buttons, the focus goes back to the board.
+                    if (e.target !== e.currentTarget) gridRef.current?.focus()
                 } else {
                     setSelectedPieceId(null)
                     setInteractionMode(null)
@@ -542,7 +578,7 @@ export default function GameBoard({ userSide, showCoordinates = false, keyboardN
                             <div className="absolute inset-0 ring-2 ring-inset ring-white pointer-events-none z-20" aria-hidden="true" />
                         )}
 
-                        {isDisambiguateTarget && selectedPieceId && (
+                        {isDisambiguateTarget && choiceOpen && selectedPieceId && (
                             // The square allows both: the player says which (RI-37). The same
                             // two choices by touch, click or keyboard (M / P), and the letters
                             // are on the buttons so the keyboard route is visible.
@@ -558,7 +594,7 @@ export default function GameBoard({ userSide, showCoordinates = false, keyboardN
                                     "left-1/2 -translate-x-1/2",
                                     below ? "top-full mt-1" : "bottom-full mb-1",
                                 )}
-                                style={{ marginLeft: shift }}
+                                style={{ marginLeft: shift, maxWidth: placed ? intentPlace.maxWidth : undefined }}
                                 ref={intentRef}
                                 onClick={e => e.stopPropagation()}
                             >
@@ -570,7 +606,7 @@ export default function GameBoard({ userSide, showCoordinates = false, keyboardN
                                 >
                                     <Move size={12} strokeWidth={2} aria-hidden="true" />
                                     {t('move')}
-                                    <kbd aria-hidden="true" className="font-mono text-[10px] opacity-70">M</kbd>
+                                    <kbd aria-hidden="true" className="font-mono text-[10px] leading-none rounded border border-border-subtle px-1 py-0.5">M</kbd>
                                 </button>
                                 <button
                                     type="button"
@@ -580,7 +616,7 @@ export default function GameBoard({ userSide, showCoordinates = false, keyboardN
                                 >
                                     <span className="w-3 h-3 inline-flex" aria-hidden="true"><Football /></span>
                                     {t('pass')}
-                                    <kbd aria-hidden="true" className="font-mono text-[10px] opacity-70">P</kbd>
+                                    <kbd aria-hidden="true" className="font-mono text-[10px] leading-none rounded border border-border-subtle px-1 py-0.5">P</kbd>
                                 </button>
                             </div>
                         )}
@@ -622,13 +658,14 @@ export default function GameBoard({ userSide, showCoordinates = false, keyboardN
                 </div>
             )}
 
-            <div className="relative" style={{ containerType: 'inline-size' }}>
+            <div className="relative" data-board-pitch style={{ containerType: 'inline-size' }}>
                 {/* `role="grid"` sits on the grid element itself, not on the
                     wrapper: the wrapper also holds the toolbar, and a button is
                     not a valid child of a grid. It replaces the previous
                     `role="application"`, which suppressed the screen reader's
                     reading mode without offering any structure in exchange. */}
                 <div
+                    ref={gridRef}
                     role="grid"
                     aria-label={t('boardAriaLabel')}
                     aria-rowcount={ROWS}
@@ -650,7 +687,7 @@ export default function GameBoard({ userSide, showCoordinates = false, keyboardN
 
                 {/* The choice is asked where the focus is not (the grid keeps it): say it. */}
                 <p className="sr-only" role="status" aria-live="polite">
-                    {disambiguateAt && selectedPieceId ? t('square.chooseIntent', { square: squareName(disambiguateAt) }) : ''}
+                    {choiceOpen && disambiguateAt ? t('square.chooseIntent', { square: squareName(disambiguateAt) }) : ''}
                 </p>
 
                 {/* Turf grain + stadium light: decorative, click-through. */}

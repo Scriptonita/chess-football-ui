@@ -13,6 +13,8 @@ describe('SelectedPieceDetail', () => {
     const { container, rerender } = render(<SelectedPieceDetail isMyTurn />)
     const empty = (container.firstElementChild as HTMLElement).className.match(/(?:^|\s)h-\[\d+px\]/)?.[0]
     expect(screen.getByText('selectedPiece.empty')).toBeInTheDocument()
+    // Nothing to announce while nothing is selected.
+    expect(screen.queryByRole('status')).toBeNull()
 
     const queen = useGameStore.getState().boardState!.pieces.find(p => p.side === 'white' && p.type === 'queen')!
     useGameStore.setState({ selectedPieceId: queen.id })
@@ -57,12 +59,55 @@ describe('SelectedPieceDetail — the selection and the ball', () => {
     expect(screen.getByTestId('ball-line')).toHaveTextContent('selectedPiece.ballLoose(square=C7)')
   })
 
-  it('says what the piece has used this turn, in words', () => {
+  const withHolder = (patch: Record<string, unknown>) => {
     const holder = board().pieces.find(p => p.id === board().ball.holderId)!
-    const used = { ...holder, hasMovedThisTurn: true, passUsedOnTurn: board().turnNumber ?? 1 }
-    useGameStore.setState({ boardState: { ...board(), pieces: board().pieces.map(p => (p.id === holder.id ? used : p)) }, selectedPieceId: holder.id })
-    show()
+    useGameStore.setState({ boardState: { ...board(), pieces: board().pieces.map(p => (p.id === holder.id ? { ...holder, ...patch } : p)) }, selectedPieceId: holder.id })
+  }
+
+  it('says what the piece has used this turn, in words, each on its own', () => {
+    withHolder({ hasMovedThisTurn: true })
+    const moved = show()
     expect(screen.getByRole('status')).toHaveTextContent('selectedPiece.alreadyMoved')
+    expect(screen.getByRole('status')).not.toHaveTextContent('selectedPiece.alreadyPassed')
+    expect(screen.getByTestId('selected-piece-square')).toHaveTextContent(/^E6 · selectedPiece\.alreadyMoved$/)
+    moved.unmount()
+
+    withHolder({ hasMovedThisTurn: false, passUsedOnTurn: board().turnNumber ?? 1 })
+    show()
     expect(screen.getByRole('status')).toHaveTextContent('selectedPiece.alreadyPassed')
+    expect(screen.getByRole('status')).not.toHaveTextContent('selectedPiece.alreadyMoved')
+    expect(screen.getByTestId('selected-piece-used')).toHaveTextContent('selectedPiece.alreadyPassed')
+  })
+
+  it('says both in one short phrase, so the line fits the narrowest column', () => {
+    withHolder({ hasMovedThisTurn: true, passUsedOnTurn: board().turnNumber ?? 1 })
+    show()
+    expect(screen.getByTestId('selected-piece-square')).toHaveTextContent(/^E6 · selectedPiece\.alreadyMovedAndPassed$/)
+    expect(screen.getByRole('status')).toHaveTextContent('selectedPiece.atSquare(square=E6) · selectedPiece.alreadyMovedAndPassed')
+  })
+
+  it('says nothing of this turn on the rival\'s turn', () => {
+    withHolder({ hasMovedThisTurn: true, passUsedOnTurn: board().turnNumber ?? 1 })
+    render(<GameI18nProvider t={t}><SelectedPieceDetail isMyTurn={false} /></GameI18nProvider>)
+    expect(screen.getByRole('status')).not.toHaveTextContent('selectedPiece.alreadyMoved')
+    expect(screen.getByRole('status')).not.toHaveTextContent('selectedPiece.alreadyPassed')
+    expect(screen.queryByTestId('selected-piece-used')).toBeNull()
+  })
+
+  it('announces the selection only, not the ball line', () => {
+    const knight = board().pieces.find(p => p.side === 'white' && p.type === 'knight')!
+    useGameStore.setState({ selectedPieceId: knight.id })
+    show()
+    const status = screen.getByRole('status')
+    expect(status).toHaveTextContent('pieces.knight')
+    expect(status).not.toHaveTextContent('selectedPiece.ballAt')
+    expect(status.contains(screen.getByTestId('ball-line'))).toBe(false)
+  })
+
+  it('leaves the ball line out when a loose ball has no square', () => {
+    useGameStore.setState({ boardState: { ...board(), ball: { holderId: null } as never } })
+    show()
+    expect(screen.queryByTestId('ball-line')).toBeNull()
+    expect(screen.getByText('selectedPiece.empty')).toBeInTheDocument()
   })
 })

@@ -1,5 +1,5 @@
-import { describe, it, expect, beforeEach, vi } from 'vitest'
-import { render, screen, fireEvent, within } from '@testing-library/react'
+import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest'
+import { render, screen, fireEvent, within, act } from '@testing-library/react'
 import { getValidMoves, getValidPasses, squareName, type BoardState, type Position } from '@scriptonita/chess-football-engine'
 
 // Story 8.4, and the follow-up in deferred-work.md: the board's deep interaction
@@ -25,7 +25,7 @@ import { GameI18nProvider } from '../../i18n'
 
 const t = (key: string, values?: Record<string, unknown>) =>
   values ? `${key}(${Object.entries(values).map(([k, v]) => `${k}=${v}`).join(',')})` : key
-const renderBoard = () => render(<GameI18nProvider t={t}><GameBoard userSide="white" /></GameI18nProvider>)
+const renderBoard = (userSide: 'white' | 'black' = 'white') => render(<GameI18nProvider t={t}><GameBoard userSide={userSide} /></GameI18nProvider>)
 
 const key = (p: Position) => `${p.x},${p.y}`
 const cellAt = (p: Position) => screen.getAllByRole('gridcell').find(c => c.id.endsWith(`-sq-${p.x}-${p.y}`))!
@@ -158,10 +158,14 @@ describe('GameBoard on a real position — a square that allows both asks, the s
     renderBoard()
     selectHolder()
     fireEvent.click(cellAt(both()[0]))
-    for (const [button, letter] of [[screen.getByRole('button', { name: /move/ }), 'M'], [screen.getByRole('button', { name: /pass/ }), 'P']] as const) {
+    const choice = within(screen.getByTestId('intent-popover'))
+    for (const [button, letter] of [[choice.getByRole('button', { name: /move/ }), 'M'], [choice.getByRole('button', { name: /pass/ }), 'P']] as const) {
+      expect(button.className).toMatch(/\bmin-w-11\b/)
       expect(button.className).toMatch(/\bmin-h-11\b/)
       expect(button).toHaveAttribute('aria-keyshortcuts', letter)
       expect(button.querySelector('kbd')!.textContent).toBe(letter)
+      // Its letter at the button's own colour: faded, the P fell to 3.5:1 (AA asks 4.5).
+      expect(button.querySelector('kbd')!.className).not.toMatch(/opacity-/)
     }
   })
 
@@ -172,9 +176,134 @@ describe('GameBoard on a real position — a square that allows both asks, the s
     const target = both()[0]
     fireEvent.keyDown(grid, { key: 'ArrowRight' })
     fireEvent.keyDown(grid, { key: 'Enter' })
+    expect(screen.getByTestId('intent-popover')).toBeInTheDocument()
+    expect(grid).toHaveAttribute('aria-activedescendant', cellAt(target).id)
     fireEvent.keyDown(grid, { key: 'Escape' })
     expect(screen.queryByTestId('intent-popover')).toBeNull()
+    expect(grid).toHaveAttribute('aria-activedescendant', cellAt(target).id)
     fireEvent.keyDown(grid, { key: 'ArrowRight' })
     expect(grid).toHaveAttribute('aria-activedescendant', cellAt({ x: target.x + 1, y: target.y }).id)
+  })
+})
+
+describe('GameBoard on a real position — the choice belongs to its moment', () => {
+  const openChoice = () => {
+    renderBoard()
+    selectHolder()
+    fireEvent.click(cellAt(both()[0]))
+    return screen.getByTestId('intent-popover')
+  }
+
+  it('leaves Enter and Space on its buttons to the buttons', () => {
+    const choice = openChoice()
+    const button = within(choice).getByRole('button', { name: /pass/ })
+    button.focus()
+    fireEvent.keyDown(button, { key: 'Enter' })
+    fireEvent.keyDown(button, { key: ' ' })
+    expect(board()).toBe(start)
+    expect(useGameStore.getState().selectedPieceId).toBe(holderId)
+    expect(screen.getByTestId('intent-popover')).toBeInTheDocument()
+  })
+
+  it('closes on Escape from a button and gives the focus back to the board', () => {
+    const choice = openChoice()
+    const button = within(choice).getByRole('button', { name: /move/ })
+    button.focus()
+    fireEvent.keyDown(button, { key: 'Escape' })
+    expect(screen.queryByTestId('intent-popover')).toBeNull()
+    expect(document.activeElement).toBe(screen.getByRole('grid'))
+    expect(useGameStore.getState().selectedPieceId).toBe(holderId)
+  })
+
+  it('closes when the selection goes, and M or P then does nothing', () => {
+    openChoice()
+    act(() => useGameStore.setState({ selectedPieceId: null }))
+    expect(screen.queryByTestId('intent-popover')).toBeNull()
+    fireEvent.keyDown(screen.getByRole('grid'), { key: 'p' })
+    fireEvent.keyDown(screen.getByRole('grid'), { key: 'm' })
+    expect(board()).toBe(start)
+  })
+
+  it('closes when the board changes under it, and P does not pass on the new board', () => {
+    openChoice()
+    const next = { ...start }
+    act(() => useGameStore.setState({ boardState: next }))
+    expect(screen.queryByTestId('intent-popover')).toBeNull()
+    fireEvent.keyDown(screen.getByRole('grid'), { key: 'p' })
+    expect(board()).toBe(next)
+  })
+
+  it('closes when a mode is chosen while it is open', () => {
+    openChoice()
+    act(() => useGameStore.getState().setInteractionMode('move'))
+    expect(screen.queryByTestId('intent-popover')).toBeNull()
+  })
+
+  it('closes when the player\'s side changes under it, and P then does nothing', () => {
+    const { rerender } = render(<GameI18nProvider t={t}><GameBoard userSide="white" /></GameI18nProvider>)
+    selectHolder()
+    fireEvent.click(cellAt(both()[0]))
+    expect(screen.getByTestId('intent-popover')).toBeInTheDocument()
+    rerender(<GameI18nProvider t={t}><GameBoard userSide="black" /></GameI18nProvider>)
+    expect(screen.queryByTestId('intent-popover')).toBeNull()
+    fireEvent.keyDown(screen.getByRole('grid'), { key: 'p' })
+    expect(board()).toBe(start)
+  })
+
+  it('offers no destinations for a piece of the other side', () => {
+    useGameStore.setState({ selectedPieceId: holderId })
+    renderBoard('black')
+    expect(screen.queryByTestId('move-marker')).toBeNull()
+    expect(screen.queryByTestId('pass-marker')).toBeNull()
+  })
+})
+
+// Placed by measure inside the pitch (Story 8.4): jsdom has no layout, so the rects
+// are stubbed: a 300 px pitch, a 30 px square, a 120 × 50 choice.
+describe('GameBoard — the choice stays inside the pitch', () => {
+  let square = { left: 0, top: 0, width: 30, height: 30 }
+  const rect = (r: { left: number, top: number, width: number, height: number }) =>
+    ({ ...r, right: r.left + r.width, bottom: r.top + r.height, x: r.left, y: r.top, toJSON: () => r }) as DOMRect
+  beforeEach(() => {
+    vi.spyOn(HTMLElement.prototype, 'getBoundingClientRect').mockImplementation(function (this: HTMLElement) {
+      if (this.hasAttribute('data-board-pitch')) return rect({ left: 0, top: 0, width: 300, height: 300 })
+      if (this.dataset.testid === 'intent-popover') return rect({ left: 0, top: 0, width: 120, height: 50 })
+      if (this.querySelector(':scope > [data-testid="intent-popover"]')) return rect(square)
+      return rect({ left: 0, top: 0, width: 0, height: 0 })
+    })
+    vi.spyOn(HTMLElement.prototype, 'offsetWidth', 'get').mockImplementation(function (this: HTMLElement) {
+      return this.dataset.testid === 'intent-popover' ? 120 : 0
+    })
+    vi.spyOn(HTMLElement.prototype, 'offsetHeight', 'get').mockImplementation(function (this: HTMLElement) {
+      return this.dataset.testid === 'intent-popover' ? 50 : 0
+    })
+  })
+  afterEach(() => vi.restoreAllMocks())
+
+  const open = () => {
+    renderBoard()
+    selectHolder()
+    fireEvent.click(cellAt(both()[0]))
+    return screen.getByTestId('intent-popover')
+  }
+
+  it('slides in from the right edge, above the square', () => {
+    square = { left: 270, top: 150, width: 30, height: 30 }
+    const choice = open()
+    // Centred it would start at 225 and end past 300: it slides to end at 296.
+    expect(choice.style.marginLeft).toBe('-49px')
+    expect(choice.className).toMatch(/\bbottom-full\b/)
+  })
+
+  it('slides in from the left edge', () => {
+    square = { left: 0, top: 150, width: 30, height: 30 }
+    expect(open().style.marginLeft).toBe('49px')
+  })
+
+  it('opens below a square with no room above it', () => {
+    square = { left: 135, top: 2, width: 30, height: 30 }
+    const choice = open()
+    expect(choice.style.marginLeft).toBe('0px')
+    expect(choice.className).toMatch(/\btop-full\b/)
   })
 })

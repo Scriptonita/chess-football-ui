@@ -358,4 +358,54 @@ describe('useGameStore — a selection belongs to its turn (Story 8.4)', () => {
     useGameStore.getState().setBoardState({ ...board })
     expect(useGameStore.getState()).toMatchObject({ selectedPieceId: board.ball.holderId, interactionMode: 'move' })
   })
+
+  it('drops them for the same side on another turn or after a goal (a resync, a kickoff)', () => {
+    const board = getInitialBoardState('white')
+    const pick = () => useGameStore.setState({ boardState: board, selectedPieceId: board.ball.holderId, interactionMode: 'move' })
+    pick()
+    useGameStore.getState().setBoardState({ ...board, turnNumber: (board.turnNumber ?? 1) + 2 })
+    expect(useGameStore.getState()).toMatchObject({ selectedPieceId: null, interactionMode: null })
+    pick()
+    useGameStore.getState().setBoardState({ ...board, score: { ...board.score, white: board.score.white + 1 } })
+    expect(useGameStore.getState()).toMatchObject({ selectedPieceId: null, interactionMode: null })
+  })
+})
+
+describe('useGameStore — the pass keeps its receiver only while the turn lasts (Story 8.4)', () => {
+  // A pass from the kickoff holder to a teammate, on the real engine.
+  const teammatePass = (board: ReturnType<typeof getInitialBoardState>) => {
+    const holder = board.pieces.find(p => p.id === board.ball.holderId)!
+    for (const to of getValidPasses(holder, board)) {
+      const receiver = board.pieces.find(p => p.side === holder.side && p.pos.x === to.x && p.pos.y === to.y)
+      if (receiver) return { to, receiver }
+    }
+    throw new Error('no teammate in reach')
+  }
+
+  it('keeps the receiver selected, filtering passes, while AP remain', () => {
+    const board = getInitialBoardState('white')
+    const { to, receiver } = teammatePass(board)
+    useGameStore.setState({ boardState: board, selectedPieceId: board.ball.holderId, interactionMode: 'pass' })
+    useGameStore.getState().passBall(to)
+    expect(useGameStore.getState()).toMatchObject({ selectedPieceId: receiver.id, interactionMode: 'pass' })
+  })
+
+  it('selects nothing when the pass spends the last AP and the turn goes to the rival', () => {
+    const board = { ...getInitialBoardState('white'), actionPoints: 1 }
+    const { to } = teammatePass(board)
+    useGameStore.setState({ boardState: board, selectedPieceId: board.ball.holderId, interactionMode: 'pass' })
+    useGameStore.getState().passBall(to)
+    const after = useGameStore.getState()
+    expect(after.boardState!.turn).toBe('black')
+    expect(after).toMatchObject({ selectedPieceId: null, interactionMode: null })
+  })
+
+  it('gives a receiver that already passed this turn no pass filter', () => {
+    const base = getInitialBoardState('white')
+    const { to, receiver } = teammatePass(base)
+    const board = { ...base, pieces: base.pieces.map(p => (p.id === receiver.id ? { ...p, passUsedOnTurn: base.turnNumber ?? 1 } : p)) }
+    useGameStore.setState({ boardState: board, selectedPieceId: board.ball.holderId, interactionMode: 'pass' })
+    useGameStore.getState().passBall(to)
+    expect(useGameStore.getState()).toMatchObject({ selectedPieceId: receiver.id, interactionMode: null })
+  })
 })
