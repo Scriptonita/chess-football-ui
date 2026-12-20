@@ -32,6 +32,10 @@ interface SelectedPieceDetailProps {
  * Compact card that surfaces the selected piece's identity, position and current state.
  * Renders below the board on tablet/desktop to put the empty space to use.
  */
+// Both states share one height (the 48 px piece disc plus padding and border), so
+// selecting a piece never resizes a panel, and with it the board (Story 8.1).
+const DETAIL_MIN_HEIGHT = 'min-h-[74px]'
+
 export function SelectedPieceDetail({ isMyTurn, className }: SelectedPieceDetailProps) {
     const t = useGameT()
     const { boardState, selectedPieceId } = useGameStore(
@@ -47,7 +51,7 @@ export function SelectedPieceDetail({ isMyTurn, className }: SelectedPieceDetail
             <div
                 className={cn(
                     'rounded-xl bg-bg-surface/40 border border-dashed border-border-subtle',
-                    'px-4 py-3 flex items-center gap-3',
+                    'px-4 py-3 flex items-center gap-3', DETAIL_MIN_HEIGHT,
                     className,
                 )}
             >
@@ -69,7 +73,7 @@ export function SelectedPieceDetail({ isMyTurn, className }: SelectedPieceDetail
         <div
             className={cn(
                 'rounded-xl bg-bg-surface border border-border-subtle',
-                'px-4 py-3 flex items-center gap-4',
+                'px-4 py-3 flex items-center gap-4', DETAIL_MIN_HEIGHT,
                 className,
             )}
             role="status"
