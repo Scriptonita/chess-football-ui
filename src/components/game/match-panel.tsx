@@ -6,6 +6,7 @@ import { useGameStore } from '../../store/use-game-store'
 import { useGameT, type GameTranslator } from '../../i18n'
 import { cn } from '../../lib/utils'
 import { isModalOpen } from '../../lib/use-dialog-a11y'
+import { newHistoryEntries } from '../../lib/history-diff'
 import { Button } from '../ui/button'
 import { Football } from './football'
 import { useGameLayout, useIsomorphicLayoutEffect } from './game-layout'
@@ -28,8 +29,13 @@ export interface MatchPanelProps {
      */
     back: MatchPanelAction
     isMyTurn: boolean
-    /** The turn row while it is not the player's turn, e.g. the bot playing. */
+    /** The turn row while it is not the player's turn, e.g. the bot thinking. */
     waitingLabel?: string
+    /**
+     * Off turn, what went wrong (a bot turn the service failed), said in the turn row
+     * in the danger colour; `offTurnAction` then offers to retry in End turn's place.
+     */
+    turnError?: string | null
     kingMustRelease?: boolean
     /** The host confirms first when action points would be lost. */
     onEndTurn: () => void
@@ -65,7 +71,7 @@ export interface MatchPanelProps {
  * in the middle of a turn.
  */
 export function MatchPanel({
-    back, isMyTurn, waitingLabel, kingMustRelease = false, onEndTurn, offTurnAction, userSide, rivalName: rivalNameProp, rival, className,
+    back, isMyTurn, waitingLabel, turnError, kingMustRelease = false, onEndTurn, offTurnAction, userSide, rivalName: rivalNameProp, rival, className,
 }: MatchPanelProps) {
     const rivalName = rivalNameProp ?? rival?.name
     const t = useGameT()
@@ -153,7 +159,7 @@ export function MatchPanel({
 
             {/* The turn row stays in sight while the history is open: it is the live region
                 that says whose turn it is. */}
-            <TurnStatus isMyTurn={isMyTurn} kingMustRelease={kingMustRelease} waitingLabel={waitingLabel} />
+            <TurnStatus isMyTurn={isMyTurn} kingMustRelease={kingMustRelease} waitingLabel={waitingLabel} error={turnError} />
             <RivalActions userSide={userSide} rivalName={rivalName} />
 
             <div className="relative">
@@ -213,23 +219,25 @@ export function MatchPanel({
 }
 
 /**
- * Says each action that reaches the board from outside as it lands (Story 8.5,
+ * Says each rival action that reaches the board from outside as it lands (Story 8.5,
  * RI-39): the bot's turn, played state by state, and the rival's moves in a duel.
- * The player's own actions (`lastChangeOrigin` local) are not said back to them.
- * Only what is new since the last board is said, once; a goal's fresh history says
- * nothing.
+ * Only boards set from outside count (`lastChangeOrigin` projection), and only the
+ * rival's entries: the player's own, echoed back by a duel or a resync, are not said
+ * back to them. What is new is found by the identity of the last entry seen
+ * (`newHistoryEntries`), so a full, sliding history keeps being said and a new one
+ * (a kickoff, a match loaded) says nothing.
  */
 function RivalActions({ userSide, rivalName }: { userSide: Side | null, rivalName?: string }) {
     const t = useGameT()
     const history = useGameStore(s => s.boardState?.moveHistory)
     const projected = useGameStore(s => s.lastChangeOrigin === 'projection')
-    // Null without a board: the first board loaded (a saved match) is not news.
-    const length = history ? history.length : null
-    const [seen, setSeen] = useState(length)
+    const [seen, setSeen] = useState(history)
     const [said, setSaid] = useState({ text: '', n: 0 })
-    if (seen !== length) {
-        setSeen(length)
-        const fresh = projected && seen !== null && length !== null && seen < length && history ? history.slice(seen) : []
+    if (seen !== history) {
+        setSeen(history)
+        const fresh = projected
+            ? newHistoryEntries(seen, history).filter(e => userSide === null || e.pieceSide !== userSide)
+            : []
         if (fresh.length) {
             setSaid(prev => ({ text: fresh.map(e => describeHistoryEntry(e, t, userSide, rivalName)).join('. '), n: prev.n + 1 }))
         }

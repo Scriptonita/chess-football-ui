@@ -163,6 +163,27 @@ describe('MatchPanel — history', () => {
     })
 })
 
+// Story 8.5: a failed bot turn is said in the turn row and retried in End turn's place.
+describe('MatchPanel — a failed rival turn', () => {
+    it('says the failure in the danger colour, and offers the retry where End turn was', () => {
+        const retry = vi.fn()
+        renderPanel({ isMyTurn: false, waitingLabel: 'thinking', turnError: 'Bot turn failed', offTurnAction: { label: 'Retry', onClick: retry } })
+        const row = screen.getByTestId('turn-status').querySelector('[role="status"]')!
+        expect(row).toHaveTextContent('Bot turn failed')
+        expect(row).toHaveAttribute('data-tone', 'danger')
+        expect(row.className).toContain('text-danger')
+        const button = screen.getByTestId('end-turn')
+        expect(button).toHaveTextContent('Retry')
+        fireEvent.click(button)
+        expect(retry).toHaveBeenCalledOnce()
+    })
+
+    it('says nothing of an error on the player\'s own turn', () => {
+        renderPanel({ isMyTurn: true, turnError: 'Bot turn failed' })
+        expect(screen.getByTestId('turn-status')).not.toHaveTextContent('Bot turn failed')
+    })
+})
+
 describe('MatchPanel — actions', () => {
     const controls = () => screen.getAllByRole('button').map(b => b.textContent)
 
@@ -285,9 +306,11 @@ describe('describeHistoryEntry', () => {
 
 // Story 8.5 (RI-39): each action that reaches the board from outside is said as it lands.
 describe('MatchPanel — the rival\'s actions are announced', () => {
+    // Each action its own moment, as the engine stamps them.
+    let clock = 100
     const add = (...entries: MoveHistoryEntry[]) => {
         const s = useGameStore.getState().boardState!
-        return { ...s, moveHistory: [...s.moveHistory, ...entries] }
+        return { ...s, moveHistory: [...s.moveHistory, ...entries.map(e => ({ ...e, at: clock++ }))] }
     }
     const said = () => screen.getByTestId('rival-actions')
 
@@ -319,6 +342,24 @@ describe('MatchPanel — the rival\'s actions are announced', () => {
         const before = said().textContent
         act(() => useGameStore.setState({ boardState: add(entry({ type: 'move', pieceSide: 'white' })), lastChangeOrigin: 'local' }))
         expect(said().textContent).toBe(before)
+    })
+
+    it('does not say the player\'s own actions echoed back from outside', () => {
+        renderPanel()
+        act(() => useGameStore.getState().setBoardState(add(entry({ type: 'move', pieceSide: 'white' }))))
+        expect(said().textContent).toBe('')
+        act(() => useGameStore.getState().setBoardState(add(entry({ type: 'move', pieceSide: 'white' }), entry({ type: 'pass', pieceSide: 'black' }))))
+        expect(said().textContent).toMatch(/^history\.last\.rival\.pass\(/)
+        expect(said().textContent).not.toContain('mine')
+    })
+
+    it('keeps saying actions once the engine\'s history is full and slides', () => {
+        const full = Array.from({ length: 60 }, (_, i) => entry({ type: 'move', pieceSide: i % 2 ? 'black' : 'white', at: i }))
+        useGameStore.setState({ boardState: { ...getInitialBoardState('white'), moveHistory: full } })
+        renderPanel()
+        const slid = [...full.slice(1), entry({ type: 'pass', pieceSide: 'black', at: 60 })]
+        act(() => useGameStore.getState().setBoardState({ ...useGameStore.getState().boardState!, moveHistory: slid }))
+        expect(said().textContent).toMatch(/^history\.last\.rival\.pass\(/)
     })
 
     it('says nothing for a goal\'s fresh history or for the first board loaded', () => {

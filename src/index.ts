@@ -33,6 +33,9 @@ export {
   useBotTurn, BOT_TURN_START_DELAY_MS, BOT_TURN_STEP_MS, BOT_TURN_SETTLE_MS,
   type UseBotTurnOptions, type UseBotTurnResult, type BotTurnPlayback, type BotTurnPhase,
 } from './hooks/use-bot-turn'
+// The turn player under it, for any sequence of engine states (a rival's moves
+// received online, Story 12.4).
+export { useStatePlayer, type StatePlayer, type PlayStatesOptions } from './hooks/use-state-player'
 
 // ── UI primitives ─────────────────────────────────────────────────────────────
 export { Button, type ButtonProps } from './components/ui/button'

@@ -1,6 +1,9 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { checkGoal } from '@scriptonita/chess-football-engine'
 import type { BoardState, Side } from '@scriptonita/chess-football-engine'
+import { useStatePlayer, BOT_TURN_STEP_MS, BOT_TURN_SETTLE_MS } from './use-state-player'
+
+export { BOT_TURN_STEP_MS, BOT_TURN_SETTLE_MS }
 
 /**
  * Pause between the turn changing hands and the bot's first action. Long enough
@@ -9,22 +12,8 @@ import type { BoardState, Side } from '@scriptonita/chess-football-engine'
  */
 export const BOT_TURN_START_DELAY_MS = 400
 
-/**
- * How long each bot action stays on screen before the next one. The piece/ball
- * springs settle in 300–500 ms, so 900 ms leaves a clear beat between actions.
- */
-export const BOT_TURN_STEP_MS = 900
-
-/**
- * How long the LAST action stays before the turn is handed over. Nothing follows
- * it, so it only needs its animation to land — the board then stays as it is,
- * under the player's control. The closing end-of-turn state is applied at that
- * same moment, without a step of its own (nothing moves in it).
- *
- * A full 5-AP turn is 400 + 4 × 900 + 500 = 4.5 s, which leaves half a second
- * of slack under 5 s for a slow search or a slow network.
- */
-export const BOT_TURN_SETTLE_MS = 500
+// A full 5-AP turn is 400 + 4 × 900 (BOT_TURN_STEP_MS) + 500 (BOT_TURN_SETTLE_MS) =
+// 4.5 s, which leaves half a second of slack under 5 s for a slow search or network.
 
 // The turn provider is called a beat after the "bot is playing" state is set, so
 // a synchronous (local) search cannot block the frame that paints that state.
@@ -66,6 +55,11 @@ export interface UseBotTurnOptions {
     onGoal?: (scorer: Side, lastState: BoardState) => void
     /** Notified when the bot starts (true) / stops (false) playing. */
     onProcessingChange?: (processing: boolean) => void
+    /**
+     * Called once the turn has arrived, before it is played: what it ends on is
+     * already known, e.g. to keep it before a long replay a hidden tab pauses.
+     */
+    onTurnReceived?: (turn: BotTurnPlayback) => void
     /** Override the default pacing (tests, debug). */
     startDelayMs?: number
     stepMs?: number
@@ -116,14 +110,12 @@ export function useBotTurn(opts: UseBotTurnOptions): UseBotTurnResult {
     const pending = useRef(false)
     const runId = useRef(0)
     const timers = useRef(new Set<ReturnType<typeof setTimeout>>())
-    // Listeners waiting for a hidden tab to show again.
-    const waiters = useRef(new Set<() => void>())
+    // `play` is stable: listing it in the effect's dependencies never re-runs it.
+    const { play } = useStatePlayer(state => optsRef.current.onApplyState(state))
 
     const clearTimers = () => {
         timers.current.forEach(clearTimeout)
         timers.current.clear()
-        waiters.current.forEach(stop => stop())
-        waiters.current.clear()
     }
 
     // The game store is a module-global singleton: a timer that outlives this
@@ -151,22 +143,6 @@ export function useBotTurn(opts: UseBotTurnOptions): UseBotTurnResult {
             const id = setTimeout(() => { timers.current.delete(id); resolve() }, ms)
             timers.current.add(id)
         })
-        // A step's time only counts on screen: while the tab is hidden the replay
-        // holds its place. A cancelled wait never resolves, like a cleared timer.
-        const shown = (ms: number) => wait(ms).then(() => new Promise<void>((resolve) => {
-            if (typeof document === 'undefined' || !document.hidden) return resolve()
-            const onChange = () => {
-                if (document.hidden) return
-                stop()
-                resolve()
-            }
-            const stop = () => {
-                document.removeEventListener('visibilitychange', onChange)
-                waiters.current.delete(stop)
-            }
-            document.addEventListener('visibilitychange', onChange)
-            waiters.current.add(stop)
-        }))
         const settle = () => {
             pending.current = false
             setPhase('idle')
@@ -191,24 +167,12 @@ export function useBotTurn(opts: UseBotTurnOptions): UseBotTurnResult {
                 if (!alive()) return
                 if (!turn?.states?.length) throw new Error('Bot turn returned no states')
 
-                const { states } = turn
-                const last = states[states.length - 1]
-                // The closing end-of-turn state rides along with the finish instead
-                // of taking a display step.
-                const steps = turn.closedByEndTurn ? states.length - 1 : states.length
-
+                optsRef.current.onTurnReceived?.(turn)
+                const last = turn.states[turn.states.length - 1]
                 setPhase('playing')
-                for (let i = 0; i < steps; i++) {
-                    optsRef.current.onApplyState(states[i])
-                    await shown(i === steps - 1 ? settleMs : stepMs)
-                    // Unmount clears the timers, so a cancelled wait never resolves
-                    // and this loop simply stops here.
-                    if (!alive()) return
-                }
-                clearTimers()
-                // The closing end-of-turn, applied without a step of its own. Every
-                // other state was applied once, in its step.
-                if (steps < states.length) optsRef.current.onApplyState(last)
+                // Each state in order, a step apart, held while the tab is hidden.
+                const done = await play(turn.states, { closedByEndTurn: turn.closedByEndTurn, stepMs, settleMs })
+                if (!done || !alive()) return
                 settle()
                 const scorer = turn.goalScored ?? null
                 if (scorer) optsRef.current.onGoal?.(scorer, last)
@@ -222,7 +186,7 @@ export function useBotTurn(opts: UseBotTurnOptions): UseBotTurnResult {
                 setError(err instanceof Error ? err : new Error(String(err)))
             }
         })()
-    }, [boardState?.turn, enabled, matchOver, goalPending, retryNonce])
+    }, [boardState?.turn, enabled, matchOver, goalPending, retryNonce, play])
 
     const retry = useCallback(() => {
         setError(null)

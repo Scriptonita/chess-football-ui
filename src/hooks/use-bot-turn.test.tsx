@@ -249,9 +249,55 @@ describe('useBotTurn — played on the board, step by step', () => {
 
             hidden = false
             document.dispatchEvent(new Event('visibilitychange'))
-            await advance(0)
+            // The step that ended unseen starts again: the action left stays a full step.
+            await advance(BOT_TURN_STEP_MS - 1)
+            expect(applied).toHaveLength(1)
+            await advance(1)
             expect(applied).toHaveLength(2)
             await advance(10_000)
+            expect(applied).toEqual(turn.states)
+        } finally {
+            spy.mockRestore()
+        }
+    })
+
+    it('applies nothing while the tab is hidden, even the first action of a turn computed meanwhile', async () => {
+        let hidden = true
+        const spy = vi.spyOn(document, 'hidden', 'get').mockImplementation(() => hidden)
+        try {
+            const { start, turn } = blackTurn(2)
+            const onTurnReceived = vi.fn()
+            const { applied, result } = mount(start, { getTurn: () => turn, onTurnReceived })
+            await advance(60_000)
+            // The turn is known (a host can keep it), but nothing is shown off screen.
+            expect(onTurnReceived).toHaveBeenCalledExactlyOnceWith(turn)
+            expect(applied).toHaveLength(0)
+            expect(result.current.phase).toBe('playing')
+            hidden = false
+            document.dispatchEvent(new Event('visibilitychange'))
+            await advance(0)
+            expect(applied).toEqual([turn.states[0]])
+            await advance(10_000)
+            expect(applied).toEqual(turn.states)
+        } finally {
+            spy.mockRestore()
+        }
+    })
+
+    it('holds the closing end-of-turn too while the tab is hidden', async () => {
+        let hidden = false
+        const spy = vi.spyOn(document, 'hidden', 'get').mockImplementation(() => hidden)
+        try {
+            const { start, turn } = blackTurn(1)
+            const { applied } = mount(start, { getTurn: () => turn })
+            await advance(BOT_TURN_START_DELAY_MS)
+            expect(applied).toEqual([turn.states[0]])
+            hidden = true
+            await advance(60_000)
+            expect(applied).toHaveLength(1)
+            hidden = false
+            document.dispatchEvent(new Event('visibilitychange'))
+            await advance(BOT_TURN_SETTLE_MS)
             expect(applied).toEqual(turn.states)
         } finally {
             spy.mockRestore()

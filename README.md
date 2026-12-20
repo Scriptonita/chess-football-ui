@@ -141,9 +141,14 @@ New `game` keys: `scoreboard.you`, `scoreboard.rival`, `scoreboard.firstTo` (`{g
   focusable, so pressing it by keyboard does not drop the focus to the page), or it
   becomes `offTurnAction` (the web's «Reintentar» when the bot's turn failed: retry in
   the same place). `onEndTurn` is the host's: it confirms when AP would be lost.
-- Each action that reaches the board from outside (`lastChangeOrigin: 'projection'`: the
-  bot's turn, a duel's rival) is announced once, as the history sentence, in a polite
-  live region (`data-testid="rival-actions"`). The player's own actions are not.
+- `turnError` says, off turn, what went wrong (a bot turn the service failed) in the
+  turn row, in the danger colour (`data-tone="danger"`).
+- Each rival action that reaches the board from outside (`lastChangeOrigin:
+  'projection'`: the bot's turn, a duel's rival) is announced once, as the history
+  sentence, in a polite live region (`data-testid="rival-actions"`). The player's own
+  actions, echoed back by a duel or a resync, are not. What is new is found by the
+  identity of the last entry seen, not by length: the engine's history is a 60-entry
+  sliding window.
 - The history shows its last event folded, as a sentence that says who did it
   (`describeHistoryEntry`: «Rookie interceptó en E6», «Pasaste a E4»), the start of the
   match, or «Saque tras el gol» after a goal (whose kick-off starts the engine's history
@@ -285,16 +290,28 @@ The turn is played on the board, never skipped (0.11.0, Story 8.5, RI-39):
 - `skip` is gone. Neither a tap, a click nor a key hurries the bot: hosts drop their
   `onClickCapture` and their «skip» action.
 - `phase` says where the turn is: `thinking` while it is computed (the board keeps the
-  last position; say «El rival está pensando…»), `playing` while its states are shown,
-  `idle` otherwise. `botThinking` is `phase !== 'idle'`.
+  last position; say «El rival está pensando…»), `playing` while its states are shown
+  (the turn row's own «Turno del rival · n»), `idle` otherwise. `botThinking` is
+  `phase !== 'idle'`.
+- `onTurnReceived(turn)` is called once the turn has arrived, before it is played: a
+  host that keeps the board (the web's guest) can keep what it ends on at once.
 - Every state the provider returned is applied once, in order; the last one is the
   authority's. With a goal, that is the board before `resolveGoal`: the kickoff is the
   host's own, later frame.
-- A hidden tab pauses the replay where it is; it goes on when the tab shows again.
+- A hidden tab holds the sequence before its next state, the first one included; a
+  step that ends while hidden starts again when the tab shows. The player comes back
+  to the action they left, never to the result.
 - Under reduced motion each position is shown without interpolation (`MotionConfig`
   `reducedMotion="user"`), with the same pacing.
 - The board's own trail of a rival turn (origin and destination, step by step) now
   replays only actions that reached it together, never the ones it already showed.
+
+The replay is `useStatePlayer(onApplyState)`, exported on its own for any sequence of
+engine states (a rival's moves received online, Story 12.4): `play(states, {
+closedByEndTurn, stepMs, settleMs })` resolves true once the last state is applied, false
+if cancelled (`cancel`, another `play`, unmount); `playing` says it is running. It only
+applies what it is given, so its last frame is the authority's (`sameBoardState` from the
+engine, 0.8.3, is the equality to check it with).
 
 Removing `skip` changes the package's contract. It rides in 0.11.0, which is not yet
 published and already removes other exports (AD-12: a 0.x minor may break).

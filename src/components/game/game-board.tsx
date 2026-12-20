@@ -2,6 +2,7 @@ import { useGameStore } from '../../store/use-game-store'
 import { useShallow } from 'zustand/react/shallow'
 import { getValidMoves, getValidPasses, getPath, isInEnemyArea } from '@scriptonita/chess-football-engine'
 import { cn } from '../../lib/utils'
+import { newHistoryEntries } from '../../lib/history-diff'
 import { motion, AnimatePresence, useReducedMotion } from 'framer-motion'
 import type { Target, Transition } from 'framer-motion'
 import GamePiece from './game-piece'
@@ -193,14 +194,15 @@ export default function GameBoard({ userSide, showCoordinates = false, keyboardN
     // turn, played state by state; a duel's moves, each broadcast on its own) are
     // not replayed again: only what arrived with this board counts (Story 8.5).
     const prevTurnRef = useRef(boardState?.turn)
-    const prevHistoryRef = useRef(boardState?.moveHistory.length ?? 0)
+    const prevHistoryRef = useRef(boardState?.moveHistory)
     const [replay, setReplay] = useState<{ steps: MoveHistoryEntry[]; index: number } | null>(null)
     useEffect(() => {
         const prevTurn = prevTurnRef.current
         const seen = prevHistoryRef.current
         prevTurnRef.current = boardState?.turn
-        prevHistoryRef.current = boardState?.moveHistory.length ?? 0
-        if (!boardState || prevTurn === boardState.turn) return
+        prevHistoryRef.current = boardState?.moveHistory
+        // The first board (a match loaded) is not a turn that just arrived.
+        if (!boardState || prevTurn === undefined || prevTurn === boardState.turn) return
 
         // Turn moved on again before a replay finished (e.g. a very fast
         // opponent turn) — the in-flight replay is now stale, drop it.
@@ -212,9 +214,9 @@ export default function GameBoard({ userSide, showCoordinates = false, keyboardN
 
         const lastEntry = boardState.moveHistory.at(-1)
         if (!lastEntry) return
-        // A shorter history is a new one (a goal's kickoff): nothing of it was seen.
-        const arrived = boardState.moveHistory.slice(seen <= boardState.moveHistory.length ? seen : 0)
-        const steps = arrived.filter(
+        // Found by the identity of the last entry seen: the engine's history is a
+        // sliding window, so its length says nothing once full.
+        const steps = newHistoryEntries(seen, boardState.moveHistory).filter(
             m => m.turnNumber === lastEntry.turnNumber && m.pieceSide !== userSide,
         )
         if (steps.length > 1) setReplay({ steps, index: 0 })

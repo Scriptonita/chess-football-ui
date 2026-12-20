@@ -443,6 +443,32 @@ describe('GameBoard — sequential replay of a multi-action opponent turn (§4)'
     vi.useRealTimers()
   })
 
+  it('replays what arrived together even when the engine\'s history is full and slides', () => {
+    vi.useFakeTimers()
+    const filler = Array.from({ length: 60 }, (_, i) => ({ type: 'move' as const, pieceType: 'rook' as const, pieceSide: (i % 2 ? 'black' : 'white') as 'black' | 'white', from: { x: 0, y: 0 }, to: { x: 0, y: 1 }, at: i - 100, turnNumber: 1 }))
+    const boardState = { ...opponentTurnBoardState(), moveHistory: filler }
+    useGameStore.setState({ boardState, selectedPieceId: null })
+    const { container } = render(<GameBoard userSide="white" />)
+    const two = finishedOpponentTurnBoardState(boardState).moveHistory
+    // Still 60 entries: the two new ones push the two oldest out.
+    act(() => { useGameStore.setState({ boardState: { ...finishedOpponentTurnBoardState(boardState), moveHistory: [...filler.slice(2), ...two] } }) })
+    const squares = container.querySelectorAll('[role="gridcell"]')
+    expect(hasHighlight(squares, 2, 6)).toBe(true)
+    expect(hasHighlight(squares, 4, 6)).toBe(false)
+    vi.useRealTimers()
+  })
+
+  it('does not replay the history of the first board it is given (a match loaded)', () => {
+    vi.useFakeTimers()
+    useGameStore.setState({ boardState: null, selectedPieceId: null })
+    const { container } = render(<GameBoard userSide="white" />)
+    act(() => { useGameStore.setState({ boardState: finishedOpponentTurnBoardState(opponentTurnBoardState()) }) })
+    const squares = container.querySelectorAll('[role="gridcell"]')
+    expect(hasHighlight(squares, 2, 6)).toBe(false)
+    expect(hasHighlight(squares, 4, 6)).toBe(true)
+    vi.useRealTimers()
+  })
+
   it('ignores clicks while the replay is in progress', () => {
     vi.useFakeTimers()
     const boardState = opponentTurnBoardState()
