@@ -1,3 +1,5 @@
+import { useEffect, useRef, useState } from 'react'
+import { HelpCircle } from 'lucide-react'
 import { useGameT } from '../../i18n'
 import { cn } from '../../lib/utils'
 
@@ -8,7 +10,7 @@ interface KeyboardShortcutsListProps {
 /**
  * §12: the legend of the board's keyboard shortcuts. GameBoard shows it in a
  * popover behind a "?" button in its toolbar; apps that pass `toolbar={false}`
- * can render the list inline in a side panel instead.
+ * render `KeyboardShortcutsButton` in their panel, or this list inline.
  */
 export function KeyboardShortcutsList({ className }: KeyboardShortcutsListProps) {
     const t = useGameT()
@@ -20,5 +22,56 @@ export function KeyboardShortcutsList({ className }: KeyboardShortcutsListProps)
             <li><kbd className="text-fg-primary">P</kbd> {t('shortcuts.pass')}</li>
             <li><kbd className="text-fg-primary">Esc</kbd> {t('shortcuts.cancel')}</li>
         </ul>
+    )
+}
+
+/**
+ * The "?" button that opens the shortcuts legend in a popover. Escape or a click
+ * outside closes it, wherever the focus is: the board's grid is not its ancestor.
+ */
+export function KeyboardShortcutsButton({ className }: { className?: string }) {
+    const t = useGameT()
+    const [open, setOpen] = useState(false)
+    const ref = useRef<HTMLDivElement>(null)
+    useEffect(() => {
+        if (!open) return
+        const onPointerDown = (e: MouseEvent) => {
+            if (ref.current && !ref.current.contains(e.target as Node)) setOpen(false)
+        }
+        const onKeyDown = (e: KeyboardEvent) => {
+            if (e.key === 'Escape') {
+                e.stopPropagation()
+                setOpen(false)
+            }
+        }
+        document.addEventListener('mousedown', onPointerDown)
+        document.addEventListener('keydown', onKeyDown, true)
+        return () => {
+            document.removeEventListener('mousedown', onPointerDown)
+            document.removeEventListener('keydown', onKeyDown, true)
+        }
+    }, [open])
+
+    return (
+        <div ref={ref} className={cn('relative', className)}>
+            <button
+                type="button"
+                onClick={(e) => { e.stopPropagation(); setOpen(o => !o) }}
+                aria-label={t('shortcuts.buttonLabel')}
+                aria-expanded={open}
+                className="w-11 h-11 flex items-center justify-center rounded-full bg-bg-secondary/80 border border-border-subtle text-fg-muted hover:text-fg-primary focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent-green"
+            >
+                <HelpCircle size={16} strokeWidth={2} aria-hidden="true" />
+            </button>
+            {open && (
+                <div
+                    className="absolute top-full right-0 mt-1 z-50 w-max max-w-[220px] bg-bg-secondary border border-border-subtle rounded-md shadow-xl p-2.5 pointer-events-auto"
+                    onClick={e => e.stopPropagation()}
+                >
+                    <p className="font-inter text-[11px] font-semibold text-fg-primary mb-1.5">{t('shortcuts.title')}</p>
+                    <KeyboardShortcutsList />
+                </div>
+            )}
+        </div>
     )
 }

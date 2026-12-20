@@ -1,0 +1,70 @@
+import type { Side } from '@scriptonita/chess-football-engine'
+import { useGameStore } from '../../store/use-game-store'
+import { cn } from '../../lib/utils'
+import { useGameT } from '../../i18n'
+import { WHITE_PIECE_STYLE, BLACK_PIECE_STYLE } from './game-piece'
+
+interface CompactScoreboardProps {
+    /** The local player's side; «Tú» is always this side, whatever its colour. */
+    userSide: Side
+    /** Goals that win the match. */
+    goalTarget: number
+    className?: string
+}
+
+/**
+ * The one identification of the match (UX-DR-I1, RI-33): «Tú» and «Rival» as fixed
+ * labels, each with its team's colour, and the score with the goal target centred
+ * over the full width. Names, avatars and the turn live elsewhere: the rival card
+ * (Story 8.3) and TurnStatus.
+ */
+export function CompactScoreboard({ userSide, goalTarget, className }: CompactScoreboardProps) {
+    const t = useGameT()
+    const score = useGameStore(s => s.boardState?.score)
+    if (!score) return null
+
+    const rivalSide: Side = userSide === 'white' ? 'black' : 'white'
+    const you = score[userSide]
+    const rival = score[rivalSide]
+    const team = (side: Side) => (side === 'white' ? t('teamWhite') : t('teamBlack'))
+
+    return (
+        <div
+            data-testid="compact-scoreboard"
+            className={cn('w-full rounded-xl bg-bg-surface border border-border-subtle px-4 py-2', className)}
+        >
+            {/* Read as one sentence: cell by cell, "0" "–" "1" says nothing about whose
+                goal is whose. */}
+            <p className="sr-only">
+                {t('scoreboard.summary', { you, rival, youTeam: team(userSide), rivalTeam: team(rivalSide), goals: goalTarget })}
+            </p>
+            <div className="grid grid-cols-[1fr_auto_1fr] items-center gap-3" aria-hidden="true">
+                <SideLabel label={t('scoreboard.you')} side={userSide} />
+                <div className="flex flex-col items-center">
+                    <span className="font-anton text-2xl leading-none text-fg-primary tabular-nums whitespace-nowrap">
+                        {you}<span className="mx-2 text-fg-muted">–</span>{rival}
+                    </span>
+                    <span className="font-mono text-[10px] text-fg-muted uppercase tracking-[0.5px] whitespace-nowrap">
+                        {t('scoreboard.firstTo', { goals: goalTarget })}
+                    </span>
+                </div>
+                <SideLabel label={t('scoreboard.rival')} side={rivalSide} align="end" />
+            </div>
+        </div>
+    )
+}
+
+function SideLabel({ label, side, align = 'start' }: { label: string, side: Side, align?: 'start' | 'end' }) {
+    return (
+        <span className={cn('flex items-center gap-1.5 min-w-0 font-inter text-sm font-semibold text-fg-primary', align === 'end' && 'justify-self-end flex-row-reverse')}>
+            {/* The team colour: the same chip as the pieces, whose border keeps white
+                visible on a light surface and black on a dark one. */}
+            <span
+                data-testid={`team-${side}`}
+                className="w-3 h-3 shrink-0 rounded-full"
+                style={{ ...(side === 'white' ? WHITE_PIECE_STYLE : BLACK_PIECE_STYLE), boxShadow: 'none' }}
+            />
+            <span className="truncate">{label}</span>
+        </span>
+    )
+}

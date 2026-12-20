@@ -14,8 +14,19 @@ export { TurnBanner } from './components/game/turn-banner'
 export { EventToast } from './components/game/event-toast'
 export { MobileHistory } from './components/game/mobile-history'
 export { BallHolderChip } from './components/game/ball-holder-chip'
-export { KeyboardShortcutsList } from './components/game/keyboard-shortcuts'
+export { KeyboardShortcutsList, KeyboardShortcutsButton } from './components/game/keyboard-shortcuts'
 export { GameHints, GAME_HINT_IDS, type GameHintId } from './components/game/game-hints'
+
+// ── Board layout (Story 8.1) ──────────────────────────────────────────────────
+// The package measures the client's container and lays out the scoreboard, the
+// board and the panel; the client only gives it a box (safe areas already removed).
+export { GameLayout, useGameLayout } from './components/game/game-layout'
+export { CompactScoreboard } from './components/game/compact-scoreboard'
+export { TurnStatus } from './components/game/turn-status'
+export {
+  computeGameLayout, boardSize, cellFor,
+  type GameLayoutResult, type LayoutMode, type LayoutInput, type BoardChrome,
+} from './lib/board-layout'
 
 // ── Bot turn ──────────────────────────────────────────────────────────────────
 // One implementation of the bot's turn for every app: gates, timed replay,

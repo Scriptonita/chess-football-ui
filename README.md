@@ -70,6 +70,41 @@ hand-tuned for the webapp's grass and visibly wrong against the CrazyGames pitch
 `--ball-color` joins the contract in 0.10.0: the ball was a hardcoded sky blue, the same
 hue as `--pass-highlight`, while both apps defined a `--ball-color` nobody read.
 
+## Board layout (0.11.0)
+
+`GameLayout` lays out the scoreboard, the board and the panel from the size of its own
+container, never the viewport (UX-DR-I2). Side by side (board left, scoreboard over the
+panel) when that gives the bigger board; stacked (scoreboard, board, panel) otherwise. The
+switch has hysteresis, and between switches the board grows pixel by pixel: no jumps at 720
+or 1024 px. In the CrazyGames frame the board is 367 px wide at 907 × 510 and 331 px at
+821 × 462.
+
+```tsx
+<div style={{ height: '100%', padding: 'env(safe-area-inset-top) env(safe-area-inset-right) env(safe-area-inset-bottom) env(safe-area-inset-left)' }}>
+  <GameLayout
+    scoreboard={<CompactScoreboard userSide={side} goalTarget={3} />}
+    board={<GameBoard userSide={side} toolbar={false} />}
+    panel={<><TurnStatus isMyTurn={mine} />{/* actions, history */}</>}
+  />
+</div>
+```
+
+- The client gives it a box with a definite height and with the safe areas and any portal
+  frame already removed. The layout measures that box with `ResizeObserver`.
+- `GameBoard` reads its size from the layout and tells it what it draws around the squares
+  (toolbar, coordinates), so the twelve rows always fit. The board has no `md:` classes and
+  no `100dvh` height.
+- In a compact container (shorter side under 480 px) the board leaves out its toolbar.
+  `useGameLayout().layout.compact` is the same signal the rival card uses (Story 8.3).
+- `CompactScoreboard`: «Tú» and «Rival» as fixed labels with their team colours, and the
+  score with the goal target in the centre. `TurnStatus`: the only turn and AP indicator,
+  and the live region that announces the turn.
+- `KeyboardShortcutsButton` is the toolbar's "?" popover on its own, for a panel.
+
+New `game` keys: `scoreboard.you`, `scoreboard.rival`, `scoreboard.firstTo` (`{goals}`),
+`scoreboard.summary` (`{you}`, `{rival}`, `{youTeam}`, `{rivalTeam}`, `{goals}`),
+`turnStatus.yours` and `turnStatus.rival` (`{n}`).
+
 ## Store: authority and the local move event
 
 `useGameStore` rejects every action (`movePiece`, `passBall`, `endTurn`) until the client

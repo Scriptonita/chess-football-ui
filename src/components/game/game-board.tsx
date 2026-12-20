@@ -6,14 +6,16 @@ import { motion, AnimatePresence, useReducedMotion } from 'framer-motion'
 import type { Target, Transition } from 'framer-motion'
 import GamePiece from './game-piece'
 import { BallHolderChip } from './ball-holder-chip'
-import { KeyboardShortcutsList } from './keyboard-shortcuts'
-import { useEffect, useId, useMemo, useRef, useState } from 'react'
+import { KeyboardShortcutsButton } from './keyboard-shortcuts'
+import { useEffect, useId, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import { Side, Position, MoveHistoryEntry, Piece, LONG_KEY, squareName } from '@scriptonita/chess-football-engine'
 import { Football } from './football'
 import { GrassOverlay, PitchMarkings, pitchSquareClass } from './pitch'
 import { FILE_LABELS, RANK_LABELS } from '@scriptonita/chess-football-engine'
-import { Move, HelpCircle } from 'lucide-react'
+import { Move } from 'lucide-react'
 import { useGameT } from '../../i18n'
+import { useGameLayout } from './game-layout'
+import { boardSize } from '../../lib/board-layout'
 
 interface GameBoardProps {
     userSide: Side | null
@@ -22,9 +24,10 @@ interface GameBoardProps {
     /** When true, the board is keyboard-operable (arrows move a cursor, Enter acts). */
     keyboardNav?: boolean
     /**
-     * Desktop-only row above the grid with the ball-holder chip and the keyboard
-     * shortcuts button. Pass `false` when the app renders `BallHolderChip` and
-     * `KeyboardShortcutsList` itself (e.g. in a side panel) so nothing is shown twice.
+     * Row above the grid with the ball-holder chip and the keyboard shortcuts button.
+     * Inside a GameLayout it is left out when the container is compact (a phone), where
+     * its 52 px are better spent on squares. Pass `false` when the app renders
+     * `BallHolderChip` and `KeyboardShortcutsList` itself so nothing is shown twice.
      */
     toolbar?: boolean
     /**
@@ -67,6 +70,19 @@ const BALL_SLIDE  = { type: 'spring' as const, stiffness: 300, damping: 26, mass
 export default function GameBoard({ userSide, showCoordinates = false, keyboardNav = true, toolbar = true, forgivingTaps = false, className }: GameBoardProps) {
     const t = useGameT()
     const boardId = useId()
+
+    // Inside a GameLayout the board is sized from the container: it tells the layout
+    // what it draws around its squares and takes the square size back. No viewport
+    // breakpoints (Story 8.1).
+    const gameLayout = useGameLayout()
+    const showToolbar = toolbar && !gameLayout?.layout.compact
+    const setChrome = gameLayout?.setChrome
+    useLayoutEffect(() => {
+        setChrome?.({ toolbar: showToolbar, coordinates: showCoordinates })
+    }, [setChrome, showToolbar, showCoordinates])
+    const cell = gameLayout?.layout.cell
+    const frameWidth = cell === undefined ? undefined : boardSize(cell, { toolbar: showToolbar, coordinates: false }).width
+    const outerWidth = cell === undefined ? undefined : boardSize(cell, { toolbar: showToolbar, coordinates: showCoordinates }).width
     const prefersReducedMotion = useReducedMotion()
     // Selector + useShallow: without it every `set` on the store re-renders all
     // 108 squares, including sets this component does not care about.
@@ -92,18 +108,6 @@ export default function GameBoard({ userSide, showCoordinates = false, keyboardN
 
     const [cursor, setCursor] = useState<Position | null>(null)
     const [disambiguateAt, setDisambiguateAt] = useState<Position | null>(null)
-    const [shortcutsOpen, setShortcutsOpen] = useState(false)
-    const shortcutsRef = useRef<HTMLDivElement>(null)
-    useEffect(() => {
-        if (!shortcutsOpen) return
-        const onPointerDown = (e: MouseEvent) => {
-            if (shortcutsRef.current && !shortcutsRef.current.contains(e.target as Node)) {
-                setShortcutsOpen(false)
-            }
-        }
-        document.addEventListener('mousedown', onPointerDown)
-        return () => document.removeEventListener('mousedown', onPointerDown)
-    }, [shortcutsOpen])
     const [invalidClickAt, setInvalidClickAt] = useState<(Position & { nonce: number }) | null>(null)
     const invalidClickNonceRef = useRef(0)
     const triggerInvalidClickShake = (x: number, y: number) => {
@@ -380,9 +384,7 @@ export default function GameBoard({ userSide, showCoordinates = false, keyboardN
                 }
                 break
             case 'Escape':
-                if (shortcutsOpen) {
-                    setShortcutsOpen(false)
-                } else if (disambiguateAt) {
+                if (disambiguateAt) {
                     setDisambiguateAt(null)
                 } else {
                     setSelectedPieceId(null)
@@ -558,61 +560,25 @@ export default function GameBoard({ userSide, showCoordinates = false, keyboardN
         <div
             data-testid="board-root"
             className={cn(
-                // §6: Mobile edge-to-edge — thin 2px margin, no border, no radius
                 // The frame was hardcoded #1a3317 in three files, hand-tuned for
                 // the webapp's darker grass and visibly wrong against the
-                // CrazyGames pitch. It is a token now (see README).
-                "w-full mx-0.5 bg-field-frame overflow-hidden",
-                // §5+§6: Desktop — centered, rounded, bordered, height-based max-width
-                "md:mx-auto md:rounded-xl md:shadow-2xl md:border-4 md:border-field-frame",
-                "md:max-w-[min(700px,calc((100dvh_-_150px)*0.75))]",
+                // CrazyGames pitch. It is a token now (see README). Same frame at
+                // every size: its 4 px are part of the layout's arithmetic.
+                "mx-auto bg-field-frame overflow-hidden rounded-xl shadow-2xl border-4 border-field-frame",
+                frameWidth === undefined && "w-full",
                 !showCoordinates && className,
             )}
+            style={showCoordinates || frameWidth === undefined ? undefined : { width: frameWidth }}
         >
-            {/* §12: desktop-only board toolbar — sits in its own row above the grid so
-                nothing here ever overlaps a playable square. Left: persistent ball-holder
-                chip. Right: keyboard-shortcuts legend, when the board is keyboard-operable.
-                Apps with a side panel can opt out (toolbar={false}) and place both
-                components themselves. */}
-            {toolbar && (
-                <div className="hidden md:flex items-center justify-between gap-2 px-2.5 py-1" data-testid="board-toolbar">
+            {/* §12: board toolbar, in its own row above the grid so nothing here ever
+                overlaps a playable square. Left: persistent ball-holder chip. Right:
+                keyboard-shortcuts legend, when the board is keyboard-operable. Apps with
+                a panel can opt out (toolbar={false}) and place both components there. */}
+            {showToolbar && (
+                <div className="flex items-center justify-between gap-2 px-2.5 py-1" data-testid="board-toolbar">
                     <BallHolderChip />
 
-                    {keyboardNav && (
-                        <div
-                            ref={shortcutsRef}
-                            className="relative"
-                            // The board's own key handler lives on the grid, which
-                            // is not an ancestor of this button — so Escape has to
-                            // be handled here or the popover can't be closed from
-                            // the keyboard at all.
-                            onKeyDown={e => {
-                                if (e.key === 'Escape' && shortcutsOpen) {
-                                    e.stopPropagation()
-                                    setShortcutsOpen(false)
-                                }
-                            }}
-                        >
-                            <button
-                                type="button"
-                                onClick={(e) => { e.stopPropagation(); setShortcutsOpen(o => !o) }}
-                                aria-label={t('shortcuts.buttonLabel')}
-                                aria-expanded={shortcutsOpen}
-                                className="w-11 h-11 flex items-center justify-center rounded-full bg-bg-secondary/80 border border-border-subtle text-fg-muted hover:text-fg-primary focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent-green"
-                            >
-                                <HelpCircle size={16} strokeWidth={2} aria-hidden="true" />
-                            </button>
-                            {shortcutsOpen && (
-                                <div
-                                    className="absolute top-full right-0 mt-1 z-50 w-max max-w-[220px] bg-bg-secondary border border-border-subtle rounded-md shadow-xl p-2.5 pointer-events-auto"
-                                    onClick={e => e.stopPropagation()}
-                                >
-                                    <p className="font-inter text-[11px] font-semibold text-fg-primary mb-1.5">{t('shortcuts.title')}</p>
-                                    <KeyboardShortcutsList />
-                                </div>
-                            )}
-                        </div>
-                    )}
+                    {keyboardNav && <KeyboardShortcutsButton />}
                 </div>
             )}
 
@@ -788,7 +754,7 @@ export default function GameBoard({ userSide, showCoordinates = false, keyboardN
 
     const ranksTopToBottom = [...RANK_LABELS].reverse()
     return (
-        <div className={cn('w-full max-w-[540px] md:max-w-none mx-auto', className)}>
+        <div className={cn('mx-auto', outerWidth === undefined && 'w-full', className)} style={outerWidth === undefined ? undefined : { width: outerWidth }}>
             <div
                 className="grid gap-1 select-none"
                 style={{

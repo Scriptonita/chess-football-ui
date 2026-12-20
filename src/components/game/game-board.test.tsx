@@ -178,6 +178,19 @@ describe('GameBoard — keyboard shortcuts tooltip (§12)', () => {
     expect(screen.queryByText('shortcuts.title')).not.toBeInTheDocument()
   })
 
+  it('closes on Escape pressed on the board, and that Escape does not also drop the selection', () => {
+    useGameStore.setState({ boardState: getInitialBoardState('white'), selectedPieceId: 'white_rook_0_1' })
+    render(<GameBoard userSide="white" />)
+
+    fireEvent.click(screen.getByRole('button', { name: 'shortcuts.buttonLabel' }))
+    fireEvent.keyDown(screen.getByRole('grid'), { key: 'Escape' })
+    expect(screen.queryByText('shortcuts.title')).not.toBeInTheDocument()
+    expect(useGameStore.getState().selectedPieceId).toBe('white_rook_0_1')
+
+    fireEvent.keyDown(screen.getByRole('grid'), { key: 'Escape' })
+    expect(useGameStore.getState().selectedPieceId).toBeNull()
+  })
+
   it('closes on an outside click (e.g. clicking a board square)', () => {
     vi.mocked(getValidMoves).mockReturnValue([])
     vi.mocked(getValidPasses).mockReturnValue([])
