@@ -26,11 +26,12 @@ export {
 
 // ── Bot turn ──────────────────────────────────────────────────────────────────
 // One implementation of the bot's turn for every app: gates, timed replay,
-// cancellation, error + retry, skip. The app only supplies where the turn comes
-// from (the engine's `playBotTurn` locally, or a fetch to its own server).
+// cancellation, error + retry; played on the board, never skipped. The app only
+// supplies where the turn comes from (the engine's `playBotTurn` locally, or a
+// fetch to its own server).
 export {
   useBotTurn, BOT_TURN_START_DELAY_MS, BOT_TURN_STEP_MS, BOT_TURN_SETTLE_MS,
-  type UseBotTurnOptions, type UseBotTurnResult, type BotTurnPlayback,
+  type UseBotTurnOptions, type UseBotTurnResult, type BotTurnPlayback, type BotTurnPhase,
 } from './hooks/use-bot-turn'
 
 // ── UI primitives ─────────────────────────────────────────────────────────────

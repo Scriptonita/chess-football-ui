@@ -422,6 +422,27 @@ describe('GameBoard — sequential replay of a multi-action opponent turn (§4)'
     vi.useRealTimers()
   })
 
+  // Story 8.5: the bot's turn is applied state by state, each action already shown
+  // on the board; the turn coming back must not replay them a second time.
+  it('does not replay actions the board already showed one by one', () => {
+    vi.useFakeTimers()
+    const boardState = opponentTurnBoardState()
+    useGameStore.setState({ boardState, selectedPieceId: null })
+    const { container } = render(<GameBoard userSide="white" />)
+    const final = finishedOpponentTurnBoardState(boardState)
+
+    // First action, still black's turn; then the second with the turn handed over.
+    act(() => { useGameStore.setState({ boardState: { ...boardState, moveHistory: final.moveHistory.slice(0, 1), lastMove: { type: 'move', from: { x: 2, y: 6 }, to: { x: 3, y: 6 }, playerId: 'black_piece', at: 1 } } }) })
+    act(() => { useGameStore.setState({ boardState: final }) })
+
+    const squares = container.querySelectorAll('[role="gridcell"]')
+    // Straight to the real last move: the first action's trail is not shown again.
+    expect(hasHighlight(squares, 4, 6)).toBe(true)
+    expect(hasHighlight(squares, 5, 6)).toBe(true)
+    expect(hasHighlight(squares, 2, 6)).toBe(false)
+    vi.useRealTimers()
+  })
+
   it('ignores clicks while the replay is in progress', () => {
     vi.useFakeTimers()
     const boardState = opponentTurnBoardState()

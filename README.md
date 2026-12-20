@@ -139,8 +139,11 @@ New `game` keys: `scoreboard.you`, `scoreboard.rival`, `scoreboard.firstTo` (`{g
   Selecting or deselecting moves no control.
 - End turn is one button whatever it offers: off turn it is `aria-disabled` (still
   focusable, so pressing it by keyboard does not drop the focus to the page), or it
-  becomes `offTurnAction` (the SPA's «skip the bot's turn»). `onEndTurn` is the host's:
-  it confirms when AP would be lost.
+  becomes `offTurnAction` (the web's «Reintentar» when the bot's turn failed: retry in
+  the same place). `onEndTurn` is the host's: it confirms when AP would be lost.
+- Each action that reaches the board from outside (`lastChangeOrigin: 'projection'`: the
+  bot's turn, a duel's rival) is announced once, as the history sentence, in a polite
+  live region (`data-testid="rival-actions"`). The player's own actions are not.
 - The history shows its last event folded, as a sentence that says who did it
   (`describeHistoryEntry`: «Rookie interceptó en E6», «Pasaste a E4»), the start of the
   match, or «Saque tras el gol» after a goal (whose kick-off starts the engine's history
@@ -256,14 +259,14 @@ the engine's `applyEndTurn` is the only turn reset.
 ## Bot turn
 
 `useBotTurn` owns a bot's turn end to end — entry gates (turn, pending goal, match over),
-timed replay, cancellation on unmount, error + retry, and skip. The app only says where the
+timed replay, cancellation on unmount, and error + retry. The app only says where the
 turn comes from, so the same hook serves a local search and a server call:
 
 ```tsx
 import { useBotTurn } from '@scriptonita/chess-football-ui'
 import { playBotTurn } from '@scriptonita/chess-football-engine'
 
-const { botThinking, error, retry, skip } = useBotTurn({
+const { phase, error, retry } = useBotTurn({
   boardState, botSide,
   getTurn: (board, side) => playBotTurn(bot, board, side),       // local
   // getTurn: (board) => fetch('/api/turn', …).then(r => r.json()), // server
@@ -276,6 +279,25 @@ const { botThinking, error, retry, skip } = useBotTurn({
 Pacing is fixed in one place: `BOT_TURN_START_DELAY_MS` (400) before the first action,
 `BOT_TURN_STEP_MS` (900) between actions and `BOT_TURN_SETTLE_MS` (500) for the last one to
 land. The closing end-of-turn state takes no step of its own, so a full 5-AP turn lasts 4.5 s.
+
+The turn is played on the board, never skipped (0.11.0, Story 8.5, RI-39):
+
+- `skip` is gone. Neither a tap, a click nor a key hurries the bot: hosts drop their
+  `onClickCapture` and their «skip» action.
+- `phase` says where the turn is: `thinking` while it is computed (the board keeps the
+  last position; say «El rival está pensando…»), `playing` while its states are shown,
+  `idle` otherwise. `botThinking` is `phase !== 'idle'`.
+- Every state the provider returned is applied once, in order; the last one is the
+  authority's. With a goal, that is the board before `resolveGoal`: the kickoff is the
+  host's own, later frame.
+- A hidden tab pauses the replay where it is; it goes on when the tab shows again.
+- Under reduced motion each position is shown without interpolation (`MotionConfig`
+  `reducedMotion="user"`), with the same pacing.
+- The board's own trail of a rival turn (origin and destination, step by step) now
+  replays only actions that reached it together, never the ones it already showed.
+
+Removing `skip` changes the package's contract. It rides in 0.11.0, which is not yet
+published and already removes other exports (AD-12: a 0.x minor may break).
 
 ## First-match hints
 

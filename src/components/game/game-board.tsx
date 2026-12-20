@@ -187,15 +187,19 @@ export default function GameBoard({ userSide, showCoordinates = false, keyboardN
         prevBallRef.current = boardState?.ball
     })
 
-    // §4: sequential replay of a just-finished opponent turn — when the turn
-    // hands back to userSide and the opponent recorded more than one action,
-    // briefly step through each origin/destination before settling on the
-    // real last move, so a multi-action turn doesn't read as a single jump.
+    // §4: the rival's actions that reached the board together (an online turn after
+    // a resync, a slow connection) are stepped through, origin and destination, so
+    // they never read as a single jump. Actions already shown one by one (the bot's
+    // turn, played state by state; a duel's moves, each broadcast on its own) are
+    // not replayed again: only what arrived with this board counts (Story 8.5).
     const prevTurnRef = useRef(boardState?.turn)
+    const prevHistoryRef = useRef(boardState?.moveHistory.length ?? 0)
     const [replay, setReplay] = useState<{ steps: MoveHistoryEntry[]; index: number } | null>(null)
     useEffect(() => {
         const prevTurn = prevTurnRef.current
+        const seen = prevHistoryRef.current
         prevTurnRef.current = boardState?.turn
+        prevHistoryRef.current = boardState?.moveHistory.length ?? 0
         if (!boardState || prevTurn === boardState.turn) return
 
         // Turn moved on again before a replay finished (e.g. a very fast
@@ -208,7 +212,9 @@ export default function GameBoard({ userSide, showCoordinates = false, keyboardN
 
         const lastEntry = boardState.moveHistory.at(-1)
         if (!lastEntry) return
-        const steps = boardState.moveHistory.filter(
+        // A shorter history is a new one (a goal's kickoff): nothing of it was seen.
+        const arrived = boardState.moveHistory.slice(seen <= boardState.moveHistory.length ? seen : 0)
+        const steps = arrived.filter(
             m => m.turnNumber === lastEntry.turnNumber && m.pieceSide !== userSide,
         )
         if (steps.length > 1) setReplay({ steps, index: 0 })

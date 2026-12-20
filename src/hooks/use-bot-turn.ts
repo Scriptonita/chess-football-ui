@@ -72,24 +72,36 @@ export interface UseBotTurnOptions {
     settleMs?: number
 }
 
+/**
+ * Where the bot's turn is: `thinking` while its turn is computed (the board keeps
+ * the last position), `playing` while its states are shown one by one.
+ */
+export type BotTurnPhase = 'idle' | 'thinking' | 'playing'
+
 export interface UseBotTurnResult {
     /** True from the moment the bot's turn starts until its last state is applied. */
     botThinking: boolean
+    /** The same span, split: computing the turn, then showing it. */
+    phase: BotTurnPhase
     /** Set when the provider failed; the turn is still the bot's, so offer `retry`. */
     error: Error | null
     /** Clear the error and run the bot's turn again. */
     retry: () => void
-    /** Jump straight to the end of the turn being replayed (a tap from an impatient player). */
-    skip: () => void
 }
 
 /**
  * Owns a bot's turn end to end: the entry gates, the timed replay of its states,
- * cancellation on unmount, error + retry, and skip. It used to live once per app
- * (and, in one of them, once per route) with different timings in each copy.
+ * cancellation on unmount, and error + retry. It used to live once per app (and,
+ * in one of them, once per route) with different timings in each copy.
+ *
+ * The turn is played on the board, never skipped (RI-39, Story 8.5): every state
+ * the engine returned is shown in order, and the last one is the authority's. A
+ * hidden tab pauses the replay instead of hurrying it, so the player comes back to
+ * the action they left. A goal is reported once its state is on screen; the
+ * kickoff is the host's own, later frame (`resolveGoal`).
  */
 export function useBotTurn(opts: UseBotTurnOptions): UseBotTurnResult {
-    const [botThinking, setBotThinking] = useState(false)
+    const [phase, setPhase] = useState<BotTurnPhase>('idle')
     const [error, setError] = useState<Error | null>(null)
     const [retryNonce, setRetryNonce] = useState(0)
 
@@ -104,11 +116,14 @@ export function useBotTurn(opts: UseBotTurnOptions): UseBotTurnResult {
     const pending = useRef(false)
     const runId = useRef(0)
     const timers = useRef(new Set<ReturnType<typeof setTimeout>>())
-    const skipRef = useRef<(() => void) | null>(null)
+    // Listeners waiting for a hidden tab to show again.
+    const waiters = useRef(new Set<() => void>())
 
     const clearTimers = () => {
         timers.current.forEach(clearTimeout)
         timers.current.clear()
+        waiters.current.forEach(stop => stop())
+        waiters.current.clear()
     }
 
     // The game store is a module-global singleton: a timer that outlives this
@@ -117,7 +132,6 @@ export function useBotTurn(opts: UseBotTurnOptions): UseBotTurnResult {
         runId.current++
         clearTimers()
         pending.current = false
-        skipRef.current = null
     }, [])
 
     const { boardState, enabled = true, matchOver = false, goalPending = false } = opts
@@ -137,20 +151,32 @@ export function useBotTurn(opts: UseBotTurnOptions): UseBotTurnResult {
             const id = setTimeout(() => { timers.current.delete(id); resolve() }, ms)
             timers.current.add(id)
         })
+        // A step's time only counts on screen: while the tab is hidden the replay
+        // holds its place. A cancelled wait never resolves, like a cleared timer.
+        const shown = (ms: number) => wait(ms).then(() => new Promise<void>((resolve) => {
+            if (typeof document === 'undefined' || !document.hidden) return resolve()
+            const onChange = () => {
+                if (document.hidden) return
+                stop()
+                resolve()
+            }
+            const stop = () => {
+                document.removeEventListener('visibilitychange', onChange)
+                waiters.current.delete(stop)
+            }
+            document.addEventListener('visibilitychange', onChange)
+            waiters.current.add(stop)
+        }))
         const settle = () => {
             pending.current = false
-            skipRef.current = null
-            setBotThinking(false)
+            setPhase('idle')
             optsRef.current.onProcessingChange?.(false)
         }
 
         pending.current = true
-        setBotThinking(true)
+        setPhase('thinking')
         setError(null)
         o.onProcessingChange?.(true)
-
-        let skipRequested = false
-        skipRef.current = () => { skipRequested = true }
 
         const startDelay = o.startDelayMs ?? BOT_TURN_START_DELAY_MS
         const stepMs = o.stepMs ?? BOT_TURN_STEP_MS
@@ -169,26 +195,23 @@ export function useBotTurn(opts: UseBotTurnOptions): UseBotTurnResult {
                 const last = states[states.length - 1]
                 // The closing end-of-turn state rides along with the finish instead
                 // of taking a display step.
-                const shown = turn.closedByEndTurn ? states.length - 1 : states.length
+                const steps = turn.closedByEndTurn ? states.length - 1 : states.length
 
-                const finish = () => {
-                    clearTimers()
-                    optsRef.current.onApplyState(last)
-                    settle()
-                    const scorer = turn.goalScored ?? null
-                    if (scorer) optsRef.current.onGoal?.(scorer, last)
-                }
-                skipRef.current = () => { if (alive()) finish() }
-                if (skipRequested) { finish(); return }
-
-                for (let i = 0; i < shown; i++) {
+                setPhase('playing')
+                for (let i = 0; i < steps; i++) {
                     optsRef.current.onApplyState(states[i])
-                    await wait(i === shown - 1 ? settleMs : stepMs)
-                    // `skip` and unmount both clear the timers, so a cancelled wait
-                    // never resolves and this loop simply stops here.
+                    await shown(i === steps - 1 ? settleMs : stepMs)
+                    // Unmount clears the timers, so a cancelled wait never resolves
+                    // and this loop simply stops here.
                     if (!alive()) return
                 }
-                finish()
+                clearTimers()
+                // The closing end-of-turn, applied without a step of its own. Every
+                // other state was applied once, in its step.
+                if (steps < states.length) optsRef.current.onApplyState(last)
+                settle()
+                const scorer = turn.goalScored ?? null
+                if (scorer) optsRef.current.onGoal?.(scorer, last)
             } catch (err) {
                 if (!alive()) return
                 // The turn is still the bot's and nothing this effect depends on
@@ -205,7 +228,5 @@ export function useBotTurn(opts: UseBotTurnOptions): UseBotTurnResult {
         setError(null)
         setRetryNonce((n) => n + 1)
     }, [])
-    const skip = useCallback(() => { skipRef.current?.() }, [])
-
-    return { botThinking, error, retry, skip }
+    return { botThinking: phase !== 'idle', phase, error, retry }
 }

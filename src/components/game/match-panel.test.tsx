@@ -1,5 +1,5 @@
 import { describe, it, expect, beforeEach, vi } from 'vitest'
-import { render, screen, fireEvent, within } from '@testing-library/react'
+import { render, screen, fireEvent, within, act } from '@testing-library/react'
 import type { MoveHistoryEntry } from '@scriptonita/chess-football-engine'
 import { MatchPanel, describeHistoryEntry } from './match-panel'
 import { useGameStore, getInitialBoardState } from '../../store/use-game-store'
@@ -280,5 +280,53 @@ describe('describeHistoryEntry', () => {
     it('names an unnamed rival «Rival», and isolates a name so right-to-left text keeps the squares in place', () => {
         expect(describeHistoryEntry(entry({ pieceSide: 'black' }), t, 'white', '  ')).toContain('\u2068scoreboard.rival\u2069')
         expect(describeHistoryEntry(entry({ pieceSide: 'black' }), t, 'white', 'سارة')).toContain('\u2068سارة\u2069')
+    })
+})
+
+// Story 8.5 (RI-39): each action that reaches the board from outside is said as it lands.
+describe('MatchPanel — the rival\'s actions are announced', () => {
+    const add = (...entries: MoveHistoryEntry[]) => {
+        const s = useGameStore.getState().boardState!
+        return { ...s, moveHistory: [...s.moveHistory, ...entries] }
+    }
+    const said = () => screen.getByTestId('rival-actions')
+
+    it('says each projected action once, in order, and nothing on load', () => {
+        renderPanel({ isMyTurn: false })
+        expect(said()).toHaveAttribute('role', 'status')
+        expect(said().textContent).toBe('')
+
+        act(() => useGameStore.getState().setBoardState(add(entry({ type: 'move', pieceSide: 'black' }))))
+        expect(said().textContent).toMatch(/^history\.last\.rival\.move\(\u2068Rookie\u2069\|/)
+        const first = said().textContent
+
+        // The same words again, right after, are still news.
+        act(() => useGameStore.getState().setBoardState(add(entry({ type: 'move', pieceSide: 'black' }))))
+        expect(said().textContent!.trim()).toBe(first!.trim())
+        expect(said().textContent).not.toBe(first)
+
+        act(() => useGameStore.getState().setBoardState(add(entry({ type: 'pass', pieceSide: 'black' }))))
+        expect(said().textContent).toMatch(/^history\.last\.rival\.pass\(/)
+        expect(said().textContent).not.toContain('rival.move')
+    })
+
+    it('says several actions that arrived together, and none of the player\'s own', () => {
+        renderPanel()
+        act(() => useGameStore.getState().setBoardState(add(entry({ type: 'move', pieceSide: 'black' }), entry({ type: 'pass', pieceSide: 'black' }))))
+        expect(said().textContent).toMatch(/rival\.move.*\. history\.last\.rival\.pass/)
+
+        // An action of the player's own (local) is not said back.
+        const before = said().textContent
+        act(() => useGameStore.setState({ boardState: add(entry({ type: 'move', pieceSide: 'white' })), lastChangeOrigin: 'local' }))
+        expect(said().textContent).toBe(before)
+    })
+
+    it('says nothing for a goal\'s fresh history or for the first board loaded', () => {
+        useGameStore.setState({ boardState: null })
+        renderPanel()
+        act(() => useGameStore.getState().setBoardState({ ...getInitialBoardState('white'), moveHistory: [entry({ pieceSide: 'black' })] }))
+        expect(said().textContent).toBe('')
+        act(() => useGameStore.getState().setBoardState(getInitialBoardState('white')))
+        expect(said().textContent).toBe('')
     })
 })

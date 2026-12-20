@@ -33,7 +33,7 @@ export interface MatchPanelProps {
     kingMustRelease?: boolean
     /** The host confirms first when action points would be lost. */
     onEndTurn: () => void
-    /** Off turn, takes End turn's place, e.g. skipping the bot's replay. */
+    /** Off turn, takes End turn's place, e.g. retrying a bot turn that failed. */
     offTurnAction?: MatchPanelAction | null
     /** Whose moves the history calls «yours». Null: the teams are named instead. */
     userSide: Side | null
@@ -84,7 +84,7 @@ export function MatchPanel({
     const offTurn = !isMyTurn && !!offTurnAction
     const endTurnInert = !isMyTurn && !offTurnAction
 
-    // A new turn closes the history: what it covers (End turn, the skip) changed.
+    // A new turn closes the history: what it covers (End turn, a retry) changed.
     const [turnSeen, setTurnSeen] = useState(isMyTurn)
     if (turnSeen !== isMyTurn) {
         setTurnSeen(isMyTurn)
@@ -154,6 +154,7 @@ export function MatchPanel({
             {/* The turn row stays in sight while the history is open: it is the live region
                 that says whose turn it is. */}
             <TurnStatus isMyTurn={isMyTurn} kingMustRelease={kingMustRelease} waitingLabel={waitingLabel} />
+            <RivalActions userSide={userSide} rivalName={rivalName} />
 
             <div className="relative">
                 {/* Under the open history these controls are out of reach of the keyboard
@@ -208,6 +209,37 @@ export function MatchPanel({
             {showCard && <RivalCard rival={rival} />}
             {panel}
         </div>
+    )
+}
+
+/**
+ * Says each action that reaches the board from outside as it lands (Story 8.5,
+ * RI-39): the bot's turn, played state by state, and the rival's moves in a duel.
+ * The player's own actions (`lastChangeOrigin` local) are not said back to them.
+ * Only what is new since the last board is said, once; a goal's fresh history says
+ * nothing.
+ */
+function RivalActions({ userSide, rivalName }: { userSide: Side | null, rivalName?: string }) {
+    const t = useGameT()
+    const history = useGameStore(s => s.boardState?.moveHistory)
+    const projected = useGameStore(s => s.lastChangeOrigin === 'projection')
+    // Null without a board: the first board loaded (a saved match) is not news.
+    const length = history ? history.length : null
+    const [seen, setSeen] = useState(length)
+    const [said, setSaid] = useState({ text: '', n: 0 })
+    if (seen !== length) {
+        setSeen(length)
+        const fresh = projected && seen !== null && length !== null && seen < length && history ? history.slice(seen) : []
+        if (fresh.length) {
+            setSaid(prev => ({ text: fresh.map(e => describeHistoryEntry(e, t, userSide, rivalName)).join('. '), n: prev.n + 1 }))
+        }
+    }
+    // The same words twice in a row (the rival repeats a move) are still said: a
+    // trailing no-break space alternates, so the region's text changes.
+    return (
+        <span role="status" aria-live="polite" aria-atomic="true" data-testid="rival-actions" className="sr-only">
+            {said.text ? `${said.text}${said.n % 2 ? '\u00a0' : ''}` : ''}
+        </span>
     )
 }
 
