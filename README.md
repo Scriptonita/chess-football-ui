@@ -222,6 +222,24 @@ New `game` keys: `selectedPiece.alreadyPassed`, `selectedPiece.ballAt` (`{piece}
 `{square}`), `selectedPiece.ballLoose` (`{square}`) and `square.chooseIntent`
 (`{square}`).
 
+### A pass already used (0.11.0)
+
+Story 8.6 (RI-38): a piece of the player's that already passed (or shot) this turn
+is offered no pass, and the board says why.
+
+- On selection, a bubble next to the piece, inside the pitch and in every layout
+  (compact included), says «Ya has pasado con esta pieza en este turno: no puede
+  volver a pasar», or, when it moved too, «Ya has pasado y movido con esta pieza.
+  Elige otra pieza o termina el turno». It lets clicks through and leaves after four
+  seconds, so the moves the piece still has show again. A live region says the same.
+- Its square's accessible name adds «pase ya usado», for every piece that passed.
+- Trying to pass with it says it again, the same words by every route: the panel's
+  Pass (focusable, `aria-disabled`, by pointer, touch or keyboard) and the P key on
+  the board. Nothing else happens: the board is not changed and no AP is spent.
+- Store: `passUsedNudge` counts those tries and `nudgePassUsed()` adds one.
+
+New `game` keys: `passUsed.passed`, `passUsed.passedAndMoved` and `square.passUsed`.
+
 ### Retired in 0.11.0
 
 `Scoreboard`, `MiniScoreboard`, `PlayerIdentity`, `TurnBanner`, `ActionPoints`,

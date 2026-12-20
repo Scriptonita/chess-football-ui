@@ -56,6 +56,14 @@ interface GameStore {
     interactionMode: 'move' | 'pass' | null
     authority: GameAuthority | null
     lastChangeOrigin: BoardChangeOrigin
+    /**
+     * Grows each time the player tries to pass with a piece that already passed this
+     * turn (the panel's Pass, the P key). The board answers by saying why again; the
+     * board itself does not change and no AP is spent (Story 8.6).
+     */
+    passUsedNudge: number
+    /** The player tried a pass the engine refuses because the piece already passed. */
+    nudgePassUsed: () => void
     /** Install a board from outside: a load, the bot's replay, a rival's move. */
     setBoardState: (state: BoardState) => void
     setSelectedPieceId: (id: string | null) => void
@@ -75,7 +83,8 @@ const INITIAL = {
     interactionMode: null,
     authority: null,
     lastChangeOrigin: 'reset',
-} satisfies Pick<GameStore, 'boardState' | 'selectedPieceId' | 'interactionMode' | 'authority' | 'lastChangeOrigin'>
+    passUsedNudge: 0,
+} satisfies Pick<GameStore, 'boardState' | 'selectedPieceId' | 'interactionMode' | 'authority' | 'lastChangeOrigin' | 'passUsedNudge'>
 
 /**
  * Whether two boards are the same moment of play: same side to move, same turn and
@@ -128,6 +137,7 @@ export const useGameStore = create<GameStore>((set, get) => {
         // next piece's moves (Story 8.2).
         setSelectedPieceId: (id) => set(s => ({ selectedPieceId: id, interactionMode: id === s.selectedPieceId ? s.interactionMode : null })),
         setInteractionMode: (mode) => set({ interactionMode: mode }),
+        nudgePassUsed: () => set(s => ({ passUsedNudge: s.passUsedNudge + 1 })),
 
         /**
          * The store is a module-global singleton, so a new match opens on the

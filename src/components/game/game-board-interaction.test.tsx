@@ -307,3 +307,162 @@ describe('GameBoard — the choice stays inside the pitch', () => {
     expect(choice.className).toMatch(/\btop-full\b/)
   })
 })
+
+// Story 8.6 (RI-38): a piece that already passed this turn is offered no pass, and
+// the board says why next to it. Real positions, reached by real actions.
+describe('GameBoard on a real position — a pass already used is explained, not offered', () => {
+  const act3 = (fn: () => void) => act(() => { fn() })
+  const store = () => useGameStore.getState()
+  // The queen passes to F6 (a loose ball) and moves onto it: passed and moved, with the ball.
+  const passedAndMoved = (side: 'white' | 'black' = 'white') => {
+    const s = getInitialBoardState(side)
+    useGameStore.setState({ boardState: s, selectedPieceId: null, interactionMode: null, authority: 'local' })
+    const queen = s.ball.holderId!
+    const f = { x: 5, y: side === 'white' ? 5 : 6 }
+    act3(() => store().passBall(f))
+    act3(() => store().movePiece(queen, f))
+    expect(board().ball.holderId).toBe(queen)
+    return queen
+  }
+  // The rook goes up to A6, the queen passes to it and it passes back: the queen holds
+  // the ball again, has passed and has not moved.
+  const passedOnly = () => {
+    const s = getInitialBoardState('white')
+    useGameStore.setState({ boardState: s, selectedPieceId: null, interactionMode: null, authority: 'local' })
+    const queen = s.ball.holderId!
+    act3(() => store().movePiece('white_rook_0_1', { x: 0, y: 5 }))
+    act3(() => store().passBall({ x: 0, y: 5 }))
+    act3(() => store().passBall({ x: 4, y: 5 }))
+    expect(board().ball.holderId).toBe(queen)
+    return queen
+  }
+  const select = (id: string) => fireEvent.click(document.querySelector(`[data-piece-id="${id}"]`)!.firstElementChild!)
+  const status = () => screen.getByTestId('pass-used-status').textContent
+
+  beforeEach(() => {
+    vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] })
+    useGameStore.setState({ passUsedNudge: 0 })
+  })
+  afterEach(() => vi.useRealTimers())
+
+  it('says why next to the selection, and offers no pass: passed and moved', () => {
+    const queen = passedAndMoved()
+    renderBoard()
+    select(queen)
+    expect(store().selectedPieceId).toBe(queen)
+    expect(screen.getByTestId('pass-used-reason')).toHaveTextContent('passUsed.passedAndMoved')
+    expect(status()).toBe('passUsed.passedAndMoved')
+    expect(document.querySelectorAll('[data-testid="pass-marker"], [data-testid="move-marker"]')).toHaveLength(0)
+    expect(cellAt(store().boardState!.pieces.find(p => p.id === queen)!.pos).getAttribute('aria-label')).toContain('square.passUsed')
+  })
+
+  it('keeps the moves it still has: passed only, said as soon as the ball comes back', () => {
+    const queen = passedOnly()
+    // The pass back leaves the receiver selected, with no pass mode: it already passed.
+    expect(store().selectedPieceId).toBe(queen)
+    expect(store().interactionMode).toBeNull()
+    renderBoard()
+    expect(screen.getByTestId('pass-used-reason')).toHaveTextContent('passUsed.passed')
+    expect(screen.getAllByTestId('move-marker').length).toBeGreaterThan(0)
+    expect(screen.queryAllByTestId('pass-marker')).toHaveLength(0)
+    // The other pieces keep theirs: the rook that passed back has passed too, a knight has not.
+    select('white_knight_2_4')
+    expect(screen.queryByTestId('pass-used-reason')).toBeNull()
+    expect(status()).toBe('')
+  })
+
+  it('leaves the squares after a while, and says it again at each try with P: nothing spent', () => {
+    const queen = passedAndMoved()
+    renderBoard()
+    select(queen)
+    act(() => { vi.advanceTimersByTime(4_000) })
+    expect(screen.queryByTestId('pass-used-reason')).toBeNull()
+    const before = board()
+    const grid = screen.getByRole('grid')
+    fireEvent.keyDown(grid, { key: 'p' })
+    expect(screen.getByTestId('pass-used-reason')).toHaveTextContent('passUsed.passedAndMoved')
+    expect(store().passUsedNudge).toBe(1)
+    // The same words, made news again for a screen reader.
+    expect(status()).toBe('passUsed.passedAndMoved\u00a0')
+    fireEvent.keyDown(grid, { key: 'P' })
+    expect(status()).toBe('passUsed.passedAndMoved')
+    expect(store().passUsedNudge).toBe(2)
+    // Cmd+P is the browser's.
+    fireEvent.keyDown(grid, { key: 'p', metaKey: true })
+    expect(store().passUsedNudge).toBe(2)
+    expect(board()).toBe(before)
+  })
+
+  it('says nothing for a piece that has not passed, and nothing of the rival\'s pieces', () => {
+    renderBoard()
+    selectHolder()
+    expect(screen.queryByTestId('pass-used-reason')).toBeNull()
+    fireEvent.keyDown(screen.getByRole('grid'), { key: 'p' })
+    expect(store().passUsedNudge).toBe(0)
+  })
+
+  it('says nothing of a rival piece that passed, even selected from outside', () => {
+    // Black's turn, a black queen that passed, selected by the host: the white player's
+    // board has nothing to explain about it.
+    passedAndMoved('black')
+    const queen = board().ball.holderId!
+    useGameStore.setState({ selectedPieceId: queen })
+    renderBoard('white')
+    expect(screen.queryByTestId('pass-used-reason')).toBeNull()
+    expect(status()).toBe('')
+  })
+
+  it('works the same on the black side', () => {
+    const queen = passedAndMoved('black')
+    expect(queen).toMatch(/^black_queen/)
+    renderBoard('black')
+    select(queen)
+    expect(screen.getByTestId('pass-used-reason')).toHaveTextContent('passUsed.passedAndMoved')
+    expect(document.querySelectorAll('[data-testid="pass-marker"]')).toHaveLength(0)
+  })
+})
+
+describe('GameBoard — the reason a pass is used stays inside the pitch', () => {
+  const rect = (r: { left: number, top: number, width: number, height: number }) =>
+    ({ ...r, right: r.left + r.width, bottom: r.top + r.height, x: r.left, y: r.top, toJSON: () => r }) as DOMRect
+  let square = { left: 0, top: 0, width: 30, height: 30 }
+  beforeEach(() => {
+    vi.spyOn(HTMLElement.prototype, 'getBoundingClientRect').mockImplementation(function (this: HTMLElement) {
+      if (this.hasAttribute('data-board-pitch')) return rect({ left: 0, top: 0, width: 300, height: 300 })
+      if (this.dataset.testid === 'pass-used-reason') return rect({ left: 0, top: 0, width: 160, height: 40 })
+      if (this.querySelector(':scope > [data-testid="pass-used-reason"]')) return rect(square)
+      return rect({ left: 0, top: 0, width: 0, height: 0 })
+    })
+    vi.spyOn(HTMLElement.prototype, 'offsetWidth', 'get').mockImplementation(function (this: HTMLElement) {
+      return this.dataset.testid === 'pass-used-reason' ? 160 : 0
+    })
+    vi.spyOn(HTMLElement.prototype, 'offsetHeight', 'get').mockImplementation(function (this: HTMLElement) {
+      return this.dataset.testid === 'pass-used-reason' ? 40 : 0
+    })
+    const s = getInitialBoardState('white')
+    const queen = s.ball.holderId!
+    useGameStore.setState({ boardState: s, selectedPieceId: null, interactionMode: null, authority: 'local' })
+    act(() => { useGameStore.getState().passBall({ x: 5, y: 5 }) })
+    act(() => { useGameStore.getState().movePiece(queen, { x: 5, y: 5 }) })
+    useGameStore.setState({ selectedPieceId: queen })
+  })
+  afterEach(() => vi.restoreAllMocks())
+
+  it('slides in from the right edge, above the piece', () => {
+    square = { left: 270, top: 150, width: 30, height: 30 }
+    renderBoard()
+    const reason = screen.getByTestId('pass-used-reason')
+    // Centred it would start at 205 and end past 300: it slides to end at 296.
+    expect(reason.style.marginLeft).toBe('-69px')
+    expect(reason.className).toMatch(/\bbottom-full\b/)
+    expect(reason.className).toMatch(/\bpointer-events-none\b/)
+  })
+
+  it('goes below a piece with no room above it', () => {
+    square = { left: 135, top: 2, width: 30, height: 30 }
+    renderBoard()
+    const reason = screen.getByTestId('pass-used-reason')
+    expect(reason.style.marginLeft).toBe('0px')
+    expect(reason.className).toMatch(/\btop-full\b/)
+  })
+})

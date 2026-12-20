@@ -212,6 +212,38 @@ describe('MatchPanel — actions', () => {
         expect(useGameStore.getState().interactionMode).toBeNull()
     })
 
+    // Story 8.6 (RI-38): a pass already used is not a dead button. It stays where it
+    // is, reachable by pointer, touch and keyboard, and pressing it asks the board to
+    // say why; the board does not change and no AP is spent.
+    it('keeps Pass reachable for a piece that already passed, and pressing it explains instead of acting', () => {
+        const s = getInitialBoardState('white')
+        const queen = s.ball.holderId!
+        useGameStore.setState({ boardState: s, authority: 'local', passUsedNudge: 0 })
+        act(() => { useGameStore.getState().passBall({ x: 5, y: 5 }) })
+        act(() => { useGameStore.getState().movePiece(queen, { x: 5, y: 5 }) })
+        act(() => { useGameStore.setState({ selectedPieceId: queen }) })
+        const before = useGameStore.getState().boardState
+        renderPanel()
+        const [move, pass] = within(screen.getByRole('group')).getAllByRole('button')
+        expect(move).toBeDisabled()
+        expect(pass).toBeEnabled()
+        expect(pass).toHaveAttribute('aria-disabled', 'true')
+        expect(pass).toHaveAttribute('aria-pressed', 'false')
+        fireEvent.click(pass)
+        expect(useGameStore.getState().passUsedNudge).toBe(1)
+        expect(useGameStore.getState().interactionMode).toBeNull()
+        expect(useGameStore.getState().boardState).toBe(before)
+    })
+
+    it('keeps Pass disabled, not explained, for a piece that simply has no ball', () => {
+        const s = getInitialBoardState('white')
+        useGameStore.setState({ boardState: s, authority: 'local', selectedPieceId: 'white_knight_2_4', passUsedNudge: 0 })
+        renderPanel()
+        const pass = within(screen.getByRole('group')).getAllByRole('button')[1]
+        expect(pass).toBeDisabled()
+        expect(pass).not.toHaveAttribute('aria-disabled')
+    })
+
     it('offers nothing to do on the rival\'s turn: the group and End turn stay, disabled', () => {
         useGameStore.setState({ selectedPieceId: holder().id })
         const { onEndTurn } = renderPanel({ isMyTurn: false })
@@ -250,7 +282,7 @@ describe('MatchPanel — actions', () => {
         expect(pass).toBeEnabled()
     })
 
-    it('offers no pass to a holder that already passed this turn', () => {
+    it('offers no pass to a holder that already passed this turn: Pass only explains (8.6)', () => {
         const s = useGameStore.getState().boardState!
         const h = holder()
         useGameStore.setState({
@@ -259,7 +291,9 @@ describe('MatchPanel — actions', () => {
         })
         renderPanel()
         const [, pass] = within(screen.getByRole('group')).getAllByRole('button')
-        expect(pass).toBeDisabled()
+        expect(pass).toHaveAttribute('aria-disabled', 'true')
+        fireEvent.click(pass)
+        expect(useGameStore.getState().interactionMode).toBeNull()
     })
 
     it('puts the off-turn action in End turn\'s place', () => {

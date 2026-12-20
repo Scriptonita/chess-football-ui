@@ -28,6 +28,18 @@ describe('useGameStore — initial state & setters', () => {
     useGameStore.getState().setInteractionMode('pass')
     expect(useGameStore.getState().interactionMode).toBe('pass')
   })
+
+  it('nudgePassUsed only counts the try: the board, the selection and the mode stay (Story 8.6)', () => {
+    const bs = getInitialBoardState('white')
+    useGameStore.setState({ boardState: bs, selectedPieceId: 'white_queen_4_5', interactionMode: 'move', passUsedNudge: 0 })
+    useGameStore.getState().nudgePassUsed()
+    useGameStore.getState().nudgePassUsed()
+    const s = useGameStore.getState()
+    expect(s.passUsedNudge).toBe(2)
+    expect(s.boardState).toBe(bs)
+    expect(s.selectedPieceId).toBe('white_queen_4_5')
+    expect(s.interactionMode).toBe('move')
+  })
 })
 
 describe('useGameStore — movePiece', () => {

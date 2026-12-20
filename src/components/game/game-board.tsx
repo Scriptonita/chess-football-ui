@@ -3,6 +3,7 @@ import { useShallow } from 'zustand/react/shallow'
 import { getValidMoves, getValidPasses, getPath, isInEnemyArea } from '@scriptonita/chess-football-engine'
 import { cn } from '../../lib/utils'
 import { newHistoryEntries } from '../../lib/history-diff'
+import { passUsedReason, PASS_USED_REASON_MS } from '../../lib/pass-used'
 import { motion, AnimatePresence, useReducedMotion } from 'framer-motion'
 import type { Target, Transition } from 'framer-motion'
 import GamePiece from './game-piece'
@@ -98,6 +99,8 @@ export default function GameBoard({ userSide, showCoordinates = false, keyboardN
         setInteractionMode,
         movePiece,
         passBall,
+        passUsedNudge,
+        nudgePassUsed,
     } = useGameStore(
         useShallow(s => ({
             boardState: s.boardState,
@@ -107,6 +110,8 @@ export default function GameBoard({ userSide, showCoordinates = false, keyboardN
             setInteractionMode: s.setInteractionMode,
             movePiece: s.movePiece,
             passBall: s.passBall,
+            passUsedNudge: s.passUsedNudge,
+            nudgePassUsed: s.nudgePassUsed,
         })),
     )
 
@@ -126,36 +131,8 @@ export default function GameBoard({ userSide, showCoordinates = false, keyboardN
     // square or below it when only there is room. Measured again whenever the board
     // resizes (rotation, layout switch) while it is open.
     const intentRef = useRef<HTMLDivElement>(null)
-    const [intentPlace, setIntentPlace] = useState<{ at: Position | null, x: number, below: boolean, maxWidth?: number }>({ at: null, x: 0, below: false })
     const layoutCell = gameLayout?.layout.cell
-    useIsomorphicLayoutEffect(() => {
-        const el = intentRef.current
-        const square = el?.parentElement
-        const pitch = el?.closest<HTMLElement>('[data-board-pitch]')
-        if (!el || !square || !pitch || !disambiguateAt) return
-        const at = disambiguateAt
-        const place = () => {
-            // Screen px per CSS px: an ancestor's transform scales the rects, not the margin.
-            const scale = el.offsetWidth ? el.getBoundingClientRect().width / el.offsetWidth : 1
-            const c = square.getBoundingClientRect()
-            const f = pitch.getBoundingClientRect()
-            const margin = 4 * scale
-            const maxWidth = Math.max(0, f.width / scale - 8)
-            const w = Math.min(el.offsetWidth, maxWidth) * scale
-            const h = el.offsetHeight * scale
-            const centred = c.left + c.width / 2 - w / 2
-            const left = Math.max(f.left + margin, Math.min(centred, f.right - margin - w))
-            const roomAbove = c.top - margin - h >= f.top + margin
-            const roomBelow = c.bottom + margin + h <= f.bottom - margin
-            const next = { at, x: Math.round((left - centred) / scale), below: !roomAbove && roomBelow, maxWidth }
-            setIntentPlace(prev => (prev.at === at && prev.x === next.x && prev.below === next.below && prev.maxWidth === next.maxWidth ? prev : next))
-        }
-        place()
-        if (typeof ResizeObserver === 'undefined') return
-        const ro = new ResizeObserver(place)
-        ro.observe(pitch)
-        return () => ro.disconnect()
-    }, [disambiguateAt, layoutCell])
+    const intentPlace = useInsidePitch(intentRef, disambiguateAt, layoutCell)
     const lastTouchAtRef = useRef(0)
     const gridRef = useRef<HTMLDivElement>(null)
 
@@ -255,6 +232,31 @@ export default function GameBoard({ userSide, showCoordinates = false, keyboardN
         }
         return []
     }, [boardState, selectedPieceId, interactionMode, userSide])
+
+    // RI-38 (Story 8.6): a piece of the player's that already passed this turn is
+    // offered no pass, and the board says why, next to it. Said when it is selected
+    // and again at each try to pass with it (the panel's Pass, the P key, a tap):
+    // the same words whatever the way, and the board does not change. The bubble
+    // stays a few seconds, then leaves the squares under it to the moves it may
+    // still have.
+    const selectedPiece = boardState?.pieces.find(p => p.id === selectedPieceId)
+    const passReason = !replay && selectedPiece && (userSide === null || selectedPiece.side === userSide)
+        ? passUsedReason(selectedPiece, boardState)
+        : null
+    const [reasonOpen, setReasonOpen] = useState(false)
+    useEffect(() => {
+        if (!passReason) {
+            setReasonOpen(false)
+            return
+        }
+        setReasonOpen(true)
+        const id = setTimeout(() => setReasonOpen(false), PASS_USED_REASON_MS)
+        return () => clearTimeout(id)
+    }, [passReason, selectedPieceId, passUsedNudge])
+    const reasonAt = reasonOpen && passReason && selectedPiece ? selectedPiece.pos : null
+    const reasonRef = useRef<HTMLDivElement>(null)
+    const reasonPlace = useInsidePitch(reasonRef, reasonAt, layoutCell)
+    const reasonText = passReason ? t(`passUsed.${passReason}`) : ''
 
     if (!boardState) return null
 
@@ -450,6 +452,9 @@ export default function GameBoard({ userSide, showCoordinates = false, keyboardN
                     passBall(disambiguateAt)
                     setDisambiguateAt(null)
                     gridRef.current?.focus()
+                } else if (passReason) {
+                    // A pass the piece no longer has: said again, nothing spent.
+                    nudgePassUsed()
                 }
                 break
             case 'Escape':
@@ -496,6 +501,9 @@ export default function GameBoard({ userSide, showCoordinates = false, keyboardN
         else if (isValidMove) parts.push(t('square.moveTarget'))
         else if (isValidPass) parts.push(t('square.passTarget'))
 
+        if (pieceAt && (userSide === null || pieceAt.side === userSide) && passUsedReason(pieceAt, boardState)) {
+            parts.push(t('square.passUsed'))
+        }
         if (pieceAt && pieceAt.id === selectedPieceId) parts.push(t('square.selected'))
 
         return parts.join(', ')
@@ -628,6 +636,30 @@ export default function GameBoard({ userSide, showCoordinates = false, keyboardN
                                 </button>
                             </div>
                         )}
+
+                        {reasonAt && reasonAt.x === x && reasonAt.y === y && (
+                            // Why this piece offers no pass, next to it (RI-38). Seen, not
+                            // read twice: the live region below says it. Clicks go through
+                            // to the squares under it.
+                            <div
+                                ref={reasonRef}
+                                aria-hidden="true"
+                                data-testid="pass-used-reason"
+                                className={cn(
+                                    "absolute z-40 w-max max-w-[15rem] pointer-events-none rounded-md border border-pass-highlight/60 bg-bg-secondary px-2 py-1 shadow-xl",
+                                    "font-inter text-xs leading-snug text-text-primary text-center whitespace-normal",
+                                    "left-1/2 -translate-x-1/2",
+                                    (reasonPlace.at === reasonAt ? reasonPlace.below : y === ROWS - 1) ? "top-full mt-1" : "bottom-full mb-1",
+                                )}
+                                style={{
+                                    marginLeft: reasonPlace.at === reasonAt ? reasonPlace.x : 0,
+                                    // The pitch's width, measured, never wider than its 15rem.
+                                    maxWidth: reasonPlace.at === reasonAt && reasonPlace.maxWidth !== undefined ? `min(15rem, ${reasonPlace.maxWidth}px)` : undefined,
+                                }}
+                            >
+                                {reasonText}
+                            </div>
+                        )}
                     </div>
                 )
             }
@@ -696,6 +728,11 @@ export default function GameBoard({ userSide, showCoordinates = false, keyboardN
                 {/* The choice is asked where the focus is not (the grid keeps it): say it. */}
                 <p className="sr-only" role="status" aria-live="polite">
                     {choiceOpen && disambiguateAt ? t('square.chooseIntent', { square: squareName(disambiguateAt) }) : ''}
+                </p>
+                {/* Why the selected piece has no pass, said on selection and at each try.
+                    A no-break space on every other try makes the same words news again. */}
+                <p className="sr-only" role="status" aria-live="polite" data-testid="pass-used-status">
+                    {reasonAt ? `${reasonText}${passUsedNudge % 2 ? '\u00a0' : ''}` : ''}
                 </p>
 
                 {/* Turf grain + stadium light: decorative, click-through. */}
@@ -890,4 +927,45 @@ function RankColumn({ ranks }: { ranks: readonly number[] }) {
             ))}
         </div>
     )
+}
+
+type InsidePitch = { at: Position | null, x: number, below: boolean, maxWidth?: number }
+
+/**
+ * Places a bubble anchored to a square inside the pitch, by measure: a phone's board
+ * (268 px at 360 × 740) is narrower than the bubbles centred on an inner square allow.
+ * Centred on its square, slid sideways inside the pitch, above the square or below it
+ * when only there is room. Measured again whenever the board resizes (rotation, layout
+ * switch) while it shows. `at` is null while nothing is shown.
+ */
+function useInsidePitch(ref: React.RefObject<HTMLDivElement | null>, at: Position | null, layoutCell: unknown): InsidePitch {
+    const [place, setPlace] = useState<InsidePitch>({ at: null, x: 0, below: false })
+    useIsomorphicLayoutEffect(() => {
+        const el = ref.current
+        const square = el?.parentElement
+        const pitch = el?.closest<HTMLElement>('[data-board-pitch]')
+        if (!el || !square || !pitch || !at) return
+        const measure = () => {
+            // Screen px per CSS px: an ancestor's transform scales the rects, not the margin.
+            const scale = el.offsetWidth ? el.getBoundingClientRect().width / el.offsetWidth : 1
+            const c = square.getBoundingClientRect()
+            const f = pitch.getBoundingClientRect()
+            const margin = 4 * scale
+            const maxWidth = Math.max(0, f.width / scale - 8)
+            const w = Math.min(el.offsetWidth, maxWidth) * scale
+            const h = el.offsetHeight * scale
+            const centred = c.left + c.width / 2 - w / 2
+            const left = Math.max(f.left + margin, Math.min(centred, f.right - margin - w))
+            const roomAbove = c.top - margin - h >= f.top + margin
+            const roomBelow = c.bottom + margin + h <= f.bottom - margin
+            const next = { at, x: Math.round((left - centred) / scale), below: !roomAbove && roomBelow, maxWidth }
+            setPlace(prev => (prev.at === at && prev.x === next.x && prev.below === next.below && prev.maxWidth === next.maxWidth ? prev : next))
+        }
+        measure()
+        if (typeof ResizeObserver === 'undefined') return
+        const ro = new ResizeObserver(measure)
+        ro.observe(pitch)
+        return () => ro.disconnect()
+    }, [at, layoutCell])
+    return place
 }
