@@ -47,6 +47,8 @@ export interface LayoutInput {
     /** Measured heights of the slots; the panel is measured per mode (it is narrower on the side). */
     scoreboardHeight: number
     panelHeight: { side: number, top: number }
+    /** The panel has a rival card to place (Story 8.3); its height is not in `panelHeight`. */
+    rivalCard?: boolean
 }
 
 export interface GameLayoutResult {
@@ -55,8 +57,14 @@ export interface GameLayoutResult {
     cell: number
     /** Width of the scoreboard + panel column (side), or of the scoreboard and panel stacked around the board (top). */
     columnWidth: number
-    /** Small container: the rival card collapses into «Rival ⓘ» (Story 8.3). */
+    /** Short container: the panel leaves out the ball holder and the selected piece. */
     compact: boolean
+    /**
+     * Whether the rival card shows (Story 8.3). Not on a phone-sized container, nor
+     * beside the board when the column has no room for it: then the scoreboard's
+     * «Rival ⓘ» opens the same data.
+     */
+    rivalCard: boolean
     /**
      * Whether scoreboard, board and panel all fit. False only when no layout can hold
      * the panel: the board keeps its size and the column (side) or the stack (top)
@@ -77,9 +85,19 @@ export const TOP_COLUMN_MAX = 480
 /** A layout whose squares come out smaller than this does not count as fitting. */
 export const MIN_CELL = 20
 
+/** The rival card (48 px) and the gap under it. */
+export const RIVAL_CARD_SPACE = 60
+/**
+ * A container this narrow or this short is a phone's, in either orientation: no rival
+ * card. The CrazyGames desktop frames (821 × 462, 800 × 450) are short but not this
+ * short, and keep the card (as in the mockup).
+ */
+export const PHONE_MAX_WIDTH = 600
+export const PHONE_MAX_HEIGHT = 440
+
 const sideColumnWidth = (width: number) => Math.round(Math.min(320, Math.max(240, width * 0.3)))
 
-function option(mode: LayoutMode, input: LayoutInput) {
+function option(mode: LayoutMode, input: LayoutInput, card: boolean) {
     const w = input.width - 2 * LAYOUT_PADDING
     const h = input.height - 2 * LAYOUT_PADDING
     if (mode === 'side') {
@@ -88,7 +106,8 @@ function option(mode: LayoutMode, input: LayoutInput) {
         const fits = cell >= MIN_CELL && input.scoreboardHeight + LAYOUT_GAP + input.panelHeight.side <= h
         return { cell, column, fits }
     }
-    const boardHeight = h - input.scoreboardHeight - input.panelHeight.top - 2 * LAYOUT_GAP
+    // Stacked, the card goes under the board and takes its height from it.
+    const boardHeight = h - input.scoreboardHeight - input.panelHeight.top - (card ? RIVAL_CARD_SPACE : 0) - 2 * LAYOUT_GAP
     const cell = cellFor(w, boardHeight, input.chrome)
     // The stack's width does not follow the board: a panel as wide as the board would
     // change its own height with every square size, feeding back into the square size.
@@ -104,8 +123,12 @@ function option(mode: LayoutMode, input: LayoutInput) {
  * not flip.
  */
 export function computeGameLayout(input: LayoutInput, previous?: GameLayoutResult | null): GameLayoutResult {
-    const side = option('side', input)
-    const top = option('top', input)
+    const phone = input.width <= PHONE_MAX_WIDTH || input.height <= PHONE_MAX_HEIGHT
+    const wantsCard = !!input.rivalCard && !phone
+    // Beside the board the card never decides the layout: where the column has no room
+    // for it, it gives way to «Rival ⓘ» rather than shrink the board.
+    const side = option('side', input, false)
+    const top = option('top', input, wantsCard)
     const better: LayoutMode = side.fits !== top.fits
         ? (side.fits ? 'side' : 'top')
         : (side.cell >= top.cell ? 'side' : 'top')
@@ -124,5 +147,8 @@ export function computeGameLayout(input: LayoutInput, previous?: GameLayoutResul
         ? (previous.compact ? shorter < COMPACT_BELOW + COMPACT_HYSTERESIS : shorter < COMPACT_BELOW - COMPACT_HYSTERESIS)
         : shorter < COMPACT_BELOW
 
-    return { mode, cell: chosen.cell, columnWidth: chosen.column, compact, fits: chosen.fits }
+    const rivalCard = wantsCard && (mode === 'top'
+        || input.scoreboardHeight + LAYOUT_GAP + input.panelHeight.side + RIVAL_CARD_SPACE <= input.height - 2 * LAYOUT_PADDING)
+
+    return { mode, cell: chosen.cell, columnWidth: chosen.column, compact, rivalCard, fits: chosen.fits }
 }

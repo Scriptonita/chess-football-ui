@@ -2,6 +2,7 @@ import { useEffect, useRef, useState } from 'react'
 import { HelpCircle } from 'lucide-react'
 import { useGameT } from '../../i18n'
 import { cn } from '../../lib/utils'
+import { isModalOpen } from '../../lib/use-dialog-a11y'
 
 interface KeyboardShortcutsListProps {
     className?: string
@@ -37,6 +38,7 @@ export function KeyboardShortcutsButton({ className }: { className?: string }) {
     useEffect(() => {
         if (!open) return
         const onPointerDown = (e: MouseEvent) => {
+            if ((e.target as Element | null)?.closest?.('[aria-modal="true"]')) return
             if (ref.current && !ref.current.contains(e.target as Node)) setOpen(false)
         }
         // Capture phase, so the board's own Escape (clear the selection) does not run
@@ -44,7 +46,7 @@ export function KeyboardShortcutsButton({ className }: { className?: string }) {
         // dialog is the dialog's, and passes through untouched.
         const onKeyDown = (e: KeyboardEvent) => {
             if (e.key !== 'Escape') return
-            if ((e.target as Element | null)?.closest?.('[aria-modal="true"]')) return
+            if (isModalOpen()) return
             e.stopPropagation()
             setOpen(false)
             if (ref.current?.contains(document.activeElement)) buttonRef.current?.focus()

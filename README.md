@@ -162,21 +162,29 @@ Who the player faces, without taking room from the board (Story 8.3, RI-36, UX-D
 - `RivalView` is the view type a client fills in: `{ kind: 'bot', name, difficulty,
   description?, avatar? }` or `{ kind: 'human', name, avatarUrl?, headToHead? }`. A bot
   comes from the engine's catalog with `botRivalView(getBotById(id), displayName?)`; the
-  client composes nothing. `headToHead` is there for Story 12.5 and shows nothing yet.
-- Pass the same `rival` to `MatchPanel` and `CompactScoreboard`. On a desktop or tablet
-  container the panel shows a `RivalCard` above itself: between the scoreboard and the
-  actions beside the board, under the board when stacked. In a compact container (a
-  phone, either orientation) there is no card, and the scoreboard's «Rival» becomes
-  «Rival ⓘ», a 44 × 44 button.
-- Card and button open the same `RivalDialog`: kind («Bot · Principiante» or «Duelo en
-  línea»), the whole name (`dir="auto"`, wrapped anywhere) and the bot's description. No
-  trophies or human figures for a bot. Escape, its button or a press outside close it
-  and give the focus back; it touches nothing of the match.
+  client composes nothing. A bot's `avatar` is an emoji or a picture's address.
+  `headToHead` is there for Story 12.5 and shows nothing yet.
+- Pass the same `rival` to `MatchPanel` and `CompactScoreboard`. `GameLayout` decides
+  where it goes (`layout.rivalCard`, `data-rival-card`):
+  - a `RivalCard` above the panel, between the scoreboard and the actions beside the
+    board, or under the board when stacked, where the board's square takes its height;
+  - on a phone-sized container (width ≤ 600 or height ≤ 440, either orientation), or
+    beside a board whose column has no room for it, no card: the scoreboard's «Rival»
+    becomes «Rival ⓘ», a 44 × 44 button. The card never shrinks a board beside it.
+    The CrazyGames desktop frames (821 × 462, 800 × 450) keep the card.
+- Card and button open the same `RivalDialog`, rendered on `document.body`: kind («Bot ·
+  Principiante» or «Duelo en línea»), the whole name (`dir="auto"`, wrapped anywhere)
+  and the bot's description. No trophies or human figures for a bot. Escape, its button
+  or a press outside close it and give the focus back to the card or the button, even
+  when a click did not focus it (Safari). It stays open when a resize swaps the card
+  for the button, closes when a goal is scored, and touches nothing of the match.
 - The card has one height (48 px): the name truncates there (full name in its `title`
-  and in the dialog). A blank name reads «Rival». Rotating between compact and not adds
-  or drops the card without remounting the panel.
+  and in the dialog). A blank name reads «Rival». Its accessible name starts with the
+  visible text: «Canterano · Bot · Principiante · Ver ficha».
+- `useDialogA11y` takes `returnFocus`, and its dialogs stack: only the last one opened
+  answers Tab and Escape. `isModalOpen()` tells other Escape listeners to stand aside.
 
-New `game` keys: `rivalCard.viewCard` (`{name}`), `rivalCard.viewData`, `rivalCard.kind.bot`
+New `game` keys: `rivalCard.viewCard`, `rivalCard.viewData`, `rivalCard.kind.bot`
 (`{level}`), `rivalCard.kind.human`, `rivalCard.close` and
 `rivalCard.level.{beginner,intermediate,advanced,expert,legendary}` (every difficulty the
 engine's catalog uses: a new one fails to compile in `i18n/index.tsx`).

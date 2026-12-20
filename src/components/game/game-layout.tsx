@@ -14,6 +14,14 @@ interface GameLayoutContextValue {
     layout: GameLayoutResult
     chrome: BoardChrome
     setChrome: (chrome: BoardChrome) => void
+    /** The panel declares whether it has a rival card to place (Story 8.3). */
+    setRivalCard: (present: boolean) => void
+    /**
+     * The rival's dialog, open or not. Kept here, not in the card or in «Rival ⓘ»: a
+     * resize that swaps one for the other leaves it open on the one that remains.
+     */
+    rivalDialogOpen: boolean
+    setRivalDialogOpen: (open: boolean) => void
 }
 
 const GameLayoutContext = createContext<GameLayoutContextValue | null>(null)
@@ -75,10 +83,13 @@ export function GameLayout({ scoreboard, board, panel, onLayoutChange, className
         setChromeState(prev => (prev.toolbar === next.toolbar && prev.coordinates === next.coordinates ? prev : next))
     }, [])
 
+    const [rivalCard, setRivalCard] = useState(false)
+    const [rivalDialogOpen, setRivalDialogOpen] = useState(false)
+
     const previous = useRef<GameLayoutResult | null>(null)
     const layout = useMemo(
-        () => box && computeGameLayout({ ...box, chrome, scoreboardHeight, panelHeight }, previous.current),
-        [box, chrome, scoreboardHeight, panelHeight],
+        () => box && computeGameLayout({ ...box, chrome, scoreboardHeight, panelHeight, rivalCard }, previous.current),
+        [box, chrome, scoreboardHeight, panelHeight, rivalCard],
     )
     useEffect(() => {
         if (!layout) return
@@ -98,11 +109,18 @@ export function GameLayout({ scoreboard, board, panel, onLayoutChange, className
     useIsomorphicLayoutEffect(() => observe(scoreboardRef.current, (_, height) => {
         if (height > 0) setScoreboardHeight(height)
     }), [mode])
-    useIsomorphicLayoutEffect(() => observe(panelRef.current, (_, height) => {
+    // The panel without its rival card: whether the card fits is the layout's call, and
+    // measuring it in would make the card decide its own room.
+    useIsomorphicLayoutEffect(() => observe(panelRef.current, (_, slot) => {
+        const card = panelRef.current?.querySelector<HTMLElement>('[data-testid="rival-card"]')
+        const height = slot - (card ? card.offsetHeight + LAYOUT_GAP : 0)
         if (height > 0 && mode) setPanelHeight(prev => (prev[mode] === height ? prev : { ...prev, [mode]: height }))
     }), [mode])
 
-    const value = useMemo(() => layout && { layout, chrome, setChrome }, [layout, chrome, setChrome])
+    const value = useMemo(
+        () => layout && { layout, chrome, setChrome, setRivalCard, rivalDialogOpen, setRivalDialogOpen },
+        [layout, chrome, setChrome, rivalDialogOpen],
+    )
     const size = layout ? boardSize(layout.cell, chrome) : null
 
     return (
@@ -111,6 +129,7 @@ export function GameLayout({ scoreboard, board, panel, onLayoutChange, className
             data-testid="game-layout"
             data-layout={layout?.mode ?? 'measuring'}
             data-compact={layout?.compact ? 'true' : undefined}
+            data-rival-card={layout?.rivalCard ? 'true' : undefined}
             data-overflow={layout && !layout.fits ? 'true' : undefined}
             className={cn('relative w-full h-full min-h-0 min-w-0 overflow-hidden', className)}
         >

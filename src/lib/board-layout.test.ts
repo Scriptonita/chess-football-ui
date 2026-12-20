@@ -1,6 +1,6 @@
 import { describe, it, expect } from 'vitest'
 import {
-  boardSize, cellFor, computeGameLayout, COMPACT_BELOW, COMPACT_HYSTERESIS, MIN_CELL, type GameLayoutResult, type LayoutInput,
+  boardSize, cellFor, computeGameLayout, RIVAL_CARD_SPACE, COMPACT_BELOW, COMPACT_HYSTERESIS, MIN_CELL, type GameLayoutResult, type LayoutInput,
 } from './board-layout'
 
 const plain = { toolbar: false, coordinates: false }
@@ -172,7 +172,7 @@ describe('computeGameLayout — no jumps (UX-DR-I2)', () => {
   })
 })
 
-describe('computeGameLayout — compact rival card (Story 8.3)', () => {
+describe('computeGameLayout — compact container', () => {
   it('is compact on a phone in either orientation and not on a tablet or the 907 × 510 frame', () => {
     expect(computeGameLayout(input(390, 844)).compact).toBe(true)
     expect(computeGameLayout(input(844, 390)).compact).toBe(true)
@@ -188,5 +188,44 @@ describe('computeGameLayout — compact rival card (Story 8.3)', () => {
     const compact = { ...notCompact, compact: true }
     expect(at(COMPACT_BELOW + 1, compact)).toBe(true)
     expect(at(COMPACT_BELOW + COMPACT_HYSTERESIS, compact)).toBe(false)
+  })
+})
+
+describe('computeGameLayout — the rival card (Story 8.3)', () => {
+  // Measured in the SPA: scoreboard 57; panel 356 beside the board, 230 when compact.
+  const card = (width: number, height: number, side = 356, prev?: GameLayoutResult) =>
+    computeGameLayout(input(width, height, { scoreboardHeight: 57, panelHeight: { side, top: 300 }, rivalCard: true }), prev)
+
+  it('shows on desktop and tablet containers, the CrazyGames desktop frames included', () => {
+    expect(card(1366, 768).rivalCard).toBe(true)
+    expect(card(907, 510).rivalCard).toBe(true)
+    expect(card(821, 462, 230)).toMatchObject({ compact: true, rivalCard: true })
+    expect(card(800, 450, 230)).toMatchObject({ compact: true, rivalCard: true })
+    expect(card(768, 1024).rivalCard).toBe(true)
+  })
+
+  it('gives way to «Rival ⓘ» on a phone, in either orientation', () => {
+    for (const [w, h] of [[390, 844], [844, 390], [360, 640], [600, 900], [1000, 440]] as const) {
+      expect(card(w, h, 230).rivalCard).toBe(false)
+    }
+  })
+
+  it('gives way where the column beside the board has no room for it, rather than shrink the board', () => {
+    // 907 × 480: 57 + 12 + 356 fits in 464, the card's 60 more do not.
+    const layout = card(907, 480)
+    expect(layout).toMatchObject({ mode: 'side', rivalCard: false, fits: true })
+    expect(layout.cell).toBe(computeGameLayout(input(907, 480, { scoreboardHeight: 57, panelHeight: { side: 356, top: 300 } })).cell)
+  })
+
+  it('takes its height from the board when stacked', () => {
+    // Stacked, wide enough not to be a phone, and the height sets the square.
+    const withCard = computeGameLayout(input(640, 1000, { rivalCard: true }))
+    expect(withCard).toMatchObject({ mode: 'top', rivalCard: true })
+    expect(withCard.cell).toBe(cellFor(640 - 16, 1000 - 16 - 64 - 180 - RIVAL_CARD_SPACE - 24, plain))
+    expect(withCard.cell).toBeLessThan(computeGameLayout(input(640, 1000)).cell)
+  })
+
+  it('is never shown without a card to show', () => {
+    expect(computeGameLayout(input(1366, 768)).rivalCard).toBe(false)
   })
 })

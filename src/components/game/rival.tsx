@@ -1,9 +1,12 @@
-import { useId, useState, type ReactNode } from 'react'
+import { useEffect, useId, useRef, useState, type ReactNode, type RefObject } from 'react'
+import { createPortal } from 'react-dom'
 import { ChevronRight, Info } from 'lucide-react'
 import type { BotPersona } from '@scriptonita/chess-football-engine'
 import { useGameT, type GameTranslator } from '../../i18n'
 import { useDialogA11y } from '../../lib/use-dialog-a11y'
 import { cn } from '../../lib/utils'
+import { useGameStore } from '../../store/use-game-store'
+import { useGameLayout } from './game-layout'
 
 export type BotDifficulty = BotPersona['difficulty']
 
@@ -35,27 +38,69 @@ function displayName(rival: RivalView, t: GameTranslator): string {
     return rival.name.trim() || t('scoreboard.rival')
 }
 
+// An avatar that is an address is a picture; anything else (an emoji) is a glyph.
+const isImage = (avatar: string) => /^(https?:\/\/|\/)/.test(avatar)
+
 function RivalAvatar({ rival, className }: { rival: RivalView, className?: string }) {
+    const t = useGameT()
+    const [broken, setBroken] = useState<string | null>(null)
     const base = cn('shrink-0 rounded-full flex items-center justify-center bg-bg-surface-elevated overflow-hidden', className)
-    if (rival.kind === 'human' && rival.avatarUrl) {
-        return <img src={rival.avatarUrl} alt="" className={cn(base, 'object-cover')} />
+    const picture = rival.kind === 'human' ? rival.avatarUrl : rival.avatar && isImage(rival.avatar) ? rival.avatar : null
+    if (picture && picture !== broken) {
+        return <img src={picture} alt="" onError={() => setBroken(picture)} className={cn(base, 'object-cover')} />
     }
-    const glyph = rival.kind === 'bot' && rival.avatar ? rival.avatar : (rival.name.trim()[0] ?? '?').toUpperCase()
+    // A whole character: the first code unit of an emoji is half of it.
+    const glyph = rival.kind === 'bot' && rival.avatar && !isImage(rival.avatar)
+        ? rival.avatar
+        : (Array.from(displayName(rival, t))[0] ?? '?').toUpperCase()
     return <span aria-hidden="true" className={cn(base, 'font-inter font-semibold text-fg-primary')}>{glyph}</span>
 }
+
+/**
+ * Whether the rival's dialog is open. Inside a GameLayout the layout keeps it, so a
+ * resize that swaps the card for «Rival ⓘ» leaves it open; alone, each trigger keeps
+ * its own.
+ */
+function useRivalDialogOpen(): [boolean, (open: boolean) => void] {
+    const own = useState(false)
+    const layout = useGameLayout()
+    return layout ? [layout.rivalDialogOpen, layout.setRivalDialogOpen] : own
+}
+
+/** Goals scored so far: a new one ends what the dialog was showing. */
+const useGoals = () => useGameStore(s => (s.boardState ? s.boardState.score.white + s.boardState.score.black : 0))
 
 /**
  * The rival's dialog: the card's data in full, for the card and for the scoreboard's
  * «Rival ⓘ». Escape, its button or a press outside close it, and the focus goes back
  * to what opened it. It touches nothing of the match: selection, turn and AP stay.
  */
-export function RivalDialog({ rival, open, onClose }: { rival: RivalView, open: boolean, onClose: () => void }) {
+export function RivalDialog({ rival, open, onClose, returnFocus }: {
+    rival: RivalView
+    open: boolean
+    onClose: () => void
+    /** What gets the focus back; by default, what had it when the dialog opened. */
+    returnFocus?: RefObject<HTMLElement | null>
+}) {
     const t = useGameT()
-    const panelRef = useDialogA11y({ open, onClose })
+    const panelRef = useDialogA11y({ open, onClose, returnFocus })
     const titleId = `${useId()}-rival`
-    if (!open) return null
+
+    // A goal or the end of the match brings its own overlay: the rival's data closes
+    // rather than wait hidden under it.
+    const goals = useGoals()
+    const goalsSeen = useRef(goals)
+    useEffect(() => {
+        if (goalsSeen.current === goals) return
+        goalsSeen.current = goals
+        if (open) onClose()
+    }, [goals, open, onClose])
+
+    if (!open || typeof document === 'undefined') return null
     const extra = rival.kind === 'bot' ? rival.description : undefined
-    return (
+    // On the page itself: inside the panel, an ancestor's transform or overflow would
+    // clip a fixed overlay to the panel.
+    return createPortal(
         <div className="fixed inset-0 z-50 flex items-center justify-center p-4">
             <div data-testid="rival-dialog-backdrop" className="absolute inset-0 bg-black/60" onClick={onClose} aria-hidden="true" />
             <div
@@ -85,7 +130,8 @@ export function RivalDialog({ rival, open, onClose }: { rival: RivalView, open: 
                     {t('rivalCard.close')}
                 </button>
             </div>
-        </div>
+        </div>,
+        document.body,
     )
 }
 
@@ -96,21 +142,24 @@ export function RivalDialog({ rival, open, onClose }: { rival: RivalView, open: 
  */
 export function RivalCard({ rival, className }: { rival: RivalView, className?: string }) {
     const t = useGameT()
-    const [open, setOpen] = useState(false)
+    const [open, setOpen] = useRivalDialogOpen()
+    const ref = useRef<HTMLButtonElement>(null)
     const name = displayName(rival, t)
     const kind = rivalKind(rival, t)
     return (
         <>
             <button
+                ref={ref}
                 type="button"
                 data-testid="rival-card"
                 onClick={() => setOpen(true)}
                 aria-haspopup="dialog"
-                // «Ver ficha de Canterano. Bot · Principiante»: holds the visible text (WCAG 2.5.3).
-                aria-label={`${t('rivalCard.viewCard', { name })}. ${kind}`}
+                aria-expanded={open}
+                // «Canterano · Bot · Principiante · Ver ficha»: starts with the visible text (WCAG 2.5.3).
+                aria-label={`${name} · ${kind} · ${t('rivalCard.viewCard')}`}
                 title={name}
                 className={cn(
-                    'w-full h-12 min-w-0 flex items-center gap-2.5 px-3 rounded-xl text-left',
+                    'w-full h-12 min-w-0 overflow-hidden flex items-center gap-2.5 px-3 rounded-xl text-start',
                     'bg-bg-surface border border-border-subtle hover:bg-bg-surface-elevated transition-colors motion-reduce:transition-none',
                     'focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent-green',
                     className,
@@ -123,25 +172,28 @@ export function RivalCard({ rival, className }: { rival: RivalView, className?: 
                 </span>
                 <ChevronRight size={18} aria-hidden="true" className="shrink-0 text-fg-muted" />
             </button>
-            <RivalDialog rival={rival} open={open} onClose={() => setOpen(false)} />
+            <RivalDialog rival={rival} open={open} onClose={() => setOpen(false)} returnFocus={ref} />
         </>
     )
 }
 
 /**
- * The scoreboard's «Rival ⓘ» in a compact container, where no card fits: a 44 × 44
- * button that opens the same dialog.
+ * The scoreboard's «Rival ⓘ» where no card shows (a phone, or a column with no room
+ * for it): a 44 × 44 button that opens the same dialog.
  */
 export function RivalInfoButton({ rival, label, className }: { rival: RivalView, label: ReactNode, className?: string }) {
     const t = useGameT()
-    const [open, setOpen] = useState(false)
+    const [open, setOpen] = useRivalDialogOpen()
+    const ref = useRef<HTMLButtonElement>(null)
     return (
         <>
             <button
+                ref={ref}
                 type="button"
                 data-testid="rival-info"
                 onClick={() => setOpen(true)}
                 aria-haspopup="dialog"
+                aria-expanded={open}
                 aria-label={`${t('scoreboard.rival')} · ${t('rivalCard.viewData')}`}
                 className={cn(
                     'min-w-11 min-h-11 -my-2 px-1.5 flex items-center justify-end gap-1 rounded-md',
@@ -152,7 +204,7 @@ export function RivalInfoButton({ rival, label, className }: { rival: RivalView,
                 {label}
                 <Info size={14} aria-hidden="true" className="shrink-0 text-fg-muted" />
             </button>
-            <RivalDialog rival={rival} open={open} onClose={() => setOpen(false)} />
+            <RivalDialog rival={rival} open={open} onClose={() => setOpen(false)} returnFocus={ref} />
         </>
     )
 }

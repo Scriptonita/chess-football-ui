@@ -5,10 +5,11 @@ import type { MoveHistoryEntry, Side } from '@scriptonita/chess-football-engine'
 import { useGameStore } from '../../store/use-game-store'
 import { useGameT, type GameTranslator } from '../../i18n'
 import { cn } from '../../lib/utils'
+import { isModalOpen } from '../../lib/use-dialog-a11y'
 import { Button } from '../ui/button'
 import { BallHolderChip } from './ball-holder-chip'
 import { Football } from './football'
-import { useGameLayout } from './game-layout'
+import { useGameLayout, useIsomorphicLayoutEffect } from './game-layout'
 import { KeyboardShortcutsButton } from './keyboard-shortcuts'
 import { MoveHistory } from './move-history'
 import { SelectedPieceDetail } from './selected-piece-detail'
@@ -41,8 +42,9 @@ export interface MatchPanelProps {
     rivalName?: string
     /**
      * The rival card, above the panel: between the scoreboard and the actions beside
-     * the board, or under the board when stacked. Left out in a compact container,
-     * where the scoreboard's «Rival ⓘ» opens the same data (Story 8.3).
+     * the board, or under the board when stacked. Left out where the layout has no
+     * room for it (a phone, a short column), and the scoreboard's «Rival ⓘ» opens the
+     * same data instead (Story 8.3).
      */
     rival?: RivalView | null
     className?: string
@@ -68,7 +70,13 @@ export function MatchPanel({
 }: MatchPanelProps) {
     const rivalName = rivalNameProp ?? rival?.name
     const t = useGameT()
-    const compact = useGameLayout()?.layout.compact ?? false
+    const gameLayout = useGameLayout()
+    const compact = gameLayout?.layout.compact ?? false
+    // The layout decides whether the card fits; it only needs to know there is one.
+    const setRivalCard = gameLayout?.setRivalCard
+    const hasRival = !!rival
+    useIsomorphicLayoutEffect(() => { setRivalCard?.(hasRival) }, [setRivalCard, hasRival])
+    const showCard = !!rival && (gameLayout?.layout.rivalCard ?? true)
     const [historyOpen, setHistoryOpen] = useState(false)
     const historyButtonRef = useRef<HTMLButtonElement>(null)
     const historyPanelRef = useRef<HTMLDivElement>(null)
@@ -90,6 +98,8 @@ export function MatchPanel({
         const onPointerDown = (e: PointerEvent) => {
             const target = e.target as Node
             if (historyPanelRef.current?.contains(target) || historyButtonRef.current?.contains(target)) return
+            // A press inside a dialog over the panel is the dialog's.
+            if ((e.target as Element | null)?.closest?.('[aria-modal="true"]')) return
             setHistoryOpen(false)
         }
         // Escape wherever the focus is (a click does not focus a button in Safari, and
@@ -97,7 +107,9 @@ export function MatchPanel({
         // also clear its selection; an Escape aimed at a modal dialog is the dialog's.
         const onKeyDown = (e: KeyboardEvent) => {
             if (e.key !== 'Escape') return
-            if ((e.target as Element | null)?.closest?.('[aria-modal="true"]')) return
+            // With a dialog open, Escape is the dialog's, even when a click in it left
+            // the focus on the page.
+            if (isModalOpen()) return
             e.stopPropagation()
             const active = document.activeElement
             const focusWasHere = !active || active === document.body || !!rootRef.current?.contains(active)
@@ -190,12 +202,11 @@ export function MatchPanel({
             </div>
         </div>
     )
-    // The same wrapper with or without the card: a rotation between compact and not
-    // only adds or drops the card, and never remounts the panel (its focus, its open
-    // history).
+    // The same wrapper with or without the card: a resize or a rotation only adds or
+    // drops the card, and never remounts the panel (its focus, its open history).
     return (
         <div className="flex flex-col gap-3 min-w-0">
-            {rival && !compact && <RivalCard rival={rival} />}
+            {showCard && <RivalCard rival={rival} />}
             {panel}
         </div>
     )

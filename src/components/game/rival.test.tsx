@@ -5,6 +5,7 @@ import { RivalCard, botRivalView, type RivalView } from './rival'
 import { GameLayout } from './game-layout'
 import { CompactScoreboard } from './compact-scoreboard'
 import { MatchPanel } from './match-panel'
+import { ConfirmDialog } from '../ui/confirm-dialog'
 import { useGameStore, getInitialBoardState } from '../../store/use-game-store'
 import { GameI18nProvider, type GameTranslator } from '../../i18n'
 
@@ -70,7 +71,8 @@ describe('RivalCard and its dialog', () => {
         const card = screen.getByTestId('rival-card')
         expect(card).toHaveTextContent(STARTER_BOT.name)
         expect(card).toHaveTextContent('rivalCard.kind.bot(rivalCard.level.beginner)')
-        expect(card).toHaveAccessibleName(`rivalCard.viewCard(${STARTER_BOT.name}). rivalCard.kind.bot(rivalCard.level.beginner)`)
+        expect(card).toHaveAccessibleName(`${STARTER_BOT.name} · rivalCard.kind.bot(rivalCard.level.beginner) · rivalCard.viewCard`)
+        expect(card).toHaveAttribute('aria-expanded', 'false')
         expect(card.className).toMatch(/(?:^|\s)h-12(?:\s|$)/)
     })
 
@@ -80,9 +82,12 @@ describe('RivalCard and its dialog', () => {
         card.focus()
         fireEvent.click(card)
         const dialog = screen.getByRole('dialog', { name: STARTER_BOT.name })
-        expect(dialog).toHaveTextContent('rivalCard.kind.bot(rivalCard.level.beginner)')
-        expect(dialog).toHaveTextContent(STARTER_BOT.description)
-        expect(dialog).not.toHaveTextContent(/rival\.headToHead|trophy/)
+        // Avatar, kind, name, description and the close button: nothing else.
+        expect(dialog.textContent).toBe(`${STARTER_BOT.avatar}rivalCard.kind.bot(rivalCard.level.beginner)${STARTER_BOT.name}${STARTER_BOT.description}rivalCard.close`)
+        expect(card).toHaveAttribute('aria-expanded', 'true')
+        // On the page itself, not inside whatever holds the card.
+        expect(dialog.closest('[data-testid="rival-dialog-backdrop"]')).toBeNull()
+        expect(dialog.parentElement!.parentElement).toBe(document.body)
 
         fireEvent.keyDown(document, { key: 'Escape' })
         expect(screen.queryByRole('dialog')).toBeNull()
@@ -110,6 +115,33 @@ describe('RivalCard and its dialog', () => {
         expect(title).toHaveAttribute('dir', 'auto')
         expect(title.className).toContain('[overflow-wrap:anywhere]')
         expect(screen.getByRole('dialog')).toHaveTextContent('rivalCard.kind.human')
+    })
+
+    it('shows a human\'s figures nowhere yet (Story 12.5)', () => {
+        render(withI18n(<RivalCard rival={{ kind: 'human', name: 'Ana', headToHead: { played: 3, rivalWins: 1 } }} />))
+        fireEvent.click(screen.getByTestId('rival-card'))
+        expect(screen.getByRole('dialog').textContent).toBe('ArivalCard.kind.humanAnarivalCard.close')
+    })
+
+    it('gives the focus back to the card even when a click did not focus it (Safari)', () => {
+        render(withI18n(<RivalCard rival={bot} />))
+        const card = screen.getByTestId('rival-card')
+        fireEvent.click(card)
+        expect(document.activeElement).toBe(screen.getByRole('button', { name: 'rivalCard.close' }))
+        fireEvent.click(screen.getByRole('button', { name: 'rivalCard.close' }))
+        expect(card).toHaveFocus()
+    })
+
+    it('draws a picture avatar as a picture, a broken one as the initial, and a whole emoji', () => {
+        const { unmount } = render(withI18n(<RivalCard rival={{ ...bot, avatar: 'https://example.test/bot.png' } as RivalView} />))
+        const img = screen.getByTestId('rival-card').querySelector('img')!
+        expect(img).toHaveAttribute('src', 'https://example.test/bot.png')
+        fireEvent.error(img)
+        expect(screen.getByTestId('rival-card').querySelector('img')).toBeNull()
+        expect(screen.getByTestId('rival-card')).toHaveTextContent(STARTER_BOT.name[0])
+        unmount()
+        render(withI18n(<RivalCard rival={{ kind: 'human', name: '🦊 Zorro' }} />))
+        expect(screen.getByTestId('rival-card').querySelector('[aria-hidden="true"]')!.textContent).toBe('🦊')
     })
 
     it('names a blank rival «Rival»', () => {
@@ -160,6 +192,54 @@ describe('the rival in a match', () => {
         expect(screen.queryByTestId('rival-card')).toBeNull()
         expect(screen.getByTestId('match-panel')).toBe(panel)
         expect(screen.getByTestId('match-history-list')).toBeInTheDocument()
+    })
+
+    it('keeps the card in the CrazyGames desktop frame, short as it is', () => {
+        renderMatch()
+        resize(821, 462)
+        expect(screen.getByTestId('game-layout')).toHaveAttribute('data-compact', 'true')
+        expect(screen.getByTestId('rival-card')).toBeInTheDocument()
+        expect(screen.queryByTestId('rival-info')).toBeNull()
+    })
+
+    it('keeps the dialog open when a resize swaps the card for «Rival ⓘ», and gives the focus to the one that remains', () => {
+        renderMatch()
+        fireEvent.click(screen.getByTestId('rival-card'))
+        resize(390, 844)
+        expect(screen.getByRole('dialog', { name: STARTER_BOT.name })).toBeInTheDocument()
+        fireEvent.keyDown(document, { key: 'Escape' })
+        expect(screen.queryByRole('dialog')).toBeNull()
+        expect(screen.getByTestId('rival-info')).toHaveFocus()
+    })
+
+    it('closes when a goal is scored', () => {
+        renderMatch()
+        fireEvent.click(screen.getByTestId('rival-card'))
+        const board = useGameStore.getState().boardState!
+        act(() => useGameStore.setState({ boardState: { ...board, score: { white: 1, black: 0 } } }))
+        expect(screen.queryByRole('dialog')).toBeNull()
+    })
+
+    it('leaves Escape to the dialog over an open history, wherever the focus is', () => {
+        renderMatch()
+        fireEvent.click(screen.getByTestId('match-history-button'))
+        fireEvent.click(screen.getByTestId('rival-card'))
+        // A click on the dialog's text leaves the focus on the page.
+        ;(document.activeElement as HTMLElement).blur()
+        fireEvent.pointerDown(screen.getByRole('dialog'))
+        fireEvent.keyDown(document.body, { key: 'Escape' })
+        expect(screen.queryByRole('dialog')).toBeNull()
+        expect(screen.getByTestId('match-history-list')).toBeInTheDocument()
+    })
+
+    it('lets only the top dialog answer the keyboard', () => {
+        const onCancel = vi.fn()
+        const { rerender } = render(withI18n(<RivalCard rival={bot} />))
+        fireEvent.click(screen.getByTestId('rival-card'))
+        rerender(withI18n(<><RivalCard rival={bot} /><ConfirmDialog open title="Fin" confirmLabel="Sí" cancelLabel="No" onConfirm={() => {}} onCancel={onCancel} /></>))
+        fireEvent.keyDown(document, { key: 'Escape' })
+        expect(onCancel).toHaveBeenCalledTimes(1)
+        expect(screen.getByRole('dialog', { name: STARTER_BOT.name })).toBeInTheDocument()
     })
 
     it('shows neither without a rival', () => {

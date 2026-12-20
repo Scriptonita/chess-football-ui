@@ -17,8 +17,9 @@ interface CompactScoreboardProps {
      */
     score?: { white: number, black: number } | null
     /**
-     * Who the rival is. In a compact container, where the rival card does not fit,
-     * «Rival» becomes «Rival ⓘ», a button that opens the card's dialog (Story 8.3).
+     * Who the rival is. Where the layout shows no rival card (a phone, or a column
+     * with no room for it), «Rival» becomes «Rival ⓘ», a button that opens the card's
+     * dialog (Story 8.3).
      */
     rival?: RivalView | null
     className?: string
@@ -32,7 +33,9 @@ interface CompactScoreboardProps {
  */
 export function CompactScoreboard({ userSide, goalTarget, score: scoreOverride, rival: rivalView, className }: CompactScoreboardProps) {
     const t = useGameT()
-    const compact = useGameLayout()?.layout.compact ?? false
+    // «Rival ⓘ» wherever the layout shows no card; outside a layout, the panel has it.
+    const gameLayout = useGameLayout()
+    const rivalButton = !!gameLayout && !gameLayout.layout.rivalCard
     const boardScore = useGameStore(s => s.boardState?.score)
     const score = scoreOverride ?? boardScore
     if (!score) return null
@@ -64,7 +67,7 @@ export function CompactScoreboard({ userSide, goalTarget, score: scoreOverride, 
                         {t('scoreboard.firstTo', { goals: goalTarget })}
                     </span>
                 </div>
-                {compact && rivalView
+                {rivalButton && rivalView
                     ? (
                         <RivalInfoButton
                             rival={rivalView}
