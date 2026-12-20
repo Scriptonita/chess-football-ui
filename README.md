@@ -104,7 +104,7 @@ at 907 × 510 and 323 px at 821 × 462.
 - In a compact container (shorter side under 480 px) the board leaves out its toolbar.
   `useGameLayout().layout.compact` is the same signal the rival card uses (Story 8.3).
 - `CompactScoreboard`: «Tú» and «Rival» as fixed labels with their team colours, and the
-  score with the goal target in the centre. `score` overrides the board's, for a client
+  score with the goal target in the centre; `rival` turns «Rival» into «Rival ⓘ» when compact. `score` overrides the board's, for a client
   that settles the deciding goal outside the store. `TurnStatus`: the only turn and AP indicator,
   and the live region that announces the turn.
 - `KeyboardShortcutsButton` is the toolbar's "?" popover on its own, for a panel, and
@@ -154,6 +154,32 @@ New `game` keys: `back.verb`, `history.start`, `history.afterGoal`, and
 `{piece}`, `{from}`, `{to}`). An interception is told by the side that cut the pass (the
 engine records it under the passer). Every history type the engine records must have its
 sentence: a new one fails to compile in `i18n/index.tsx`.
+
+### Rival card (0.11.0)
+
+Who the player faces, without taking room from the board (Story 8.3, RI-36, UX-DR-I4).
+
+- `RivalView` is the view type a client fills in: `{ kind: 'bot', name, difficulty,
+  description?, avatar? }` or `{ kind: 'human', name, avatarUrl?, headToHead? }`. A bot
+  comes from the engine's catalog with `botRivalView(getBotById(id), displayName?)`; the
+  client composes nothing. `headToHead` is there for Story 12.5 and shows nothing yet.
+- Pass the same `rival` to `MatchPanel` and `CompactScoreboard`. On a desktop or tablet
+  container the panel shows a `RivalCard` above itself: between the scoreboard and the
+  actions beside the board, under the board when stacked. In a compact container (a
+  phone, either orientation) there is no card, and the scoreboard's «Rival» becomes
+  «Rival ⓘ», a 44 × 44 button.
+- Card and button open the same `RivalDialog`: kind («Bot · Principiante» or «Duelo en
+  línea»), the whole name (`dir="auto"`, wrapped anywhere) and the bot's description. No
+  trophies or human figures for a bot. Escape, its button or a press outside close it
+  and give the focus back; it touches nothing of the match.
+- The card has one height (48 px): the name truncates there (full name in its `title`
+  and in the dialog). A blank name reads «Rival». Rotating between compact and not adds
+  or drops the card without remounting the panel.
+
+New `game` keys: `rival.viewCard` (`{name}`), `rival.viewData`, `rival.kind.bot`
+(`{level}`), `rival.kind.human`, `rival.close` and
+`rival.level.{beginner,intermediate,advanced,expert,legendary}` (every difficulty the
+engine's catalog uses: a new one fails to compile in `i18n/index.tsx`).
 
 ### Retired in 0.11.0
 

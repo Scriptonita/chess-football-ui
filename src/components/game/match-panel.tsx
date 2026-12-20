@@ -13,6 +13,7 @@ import { KeyboardShortcutsButton } from './keyboard-shortcuts'
 import { MoveHistory } from './move-history'
 import { SelectedPieceDetail } from './selected-piece-detail'
 import { TurnStatus } from './turn-status'
+import { RivalCard, type RivalView } from './rival'
 
 export interface MatchPanelAction {
     label: string
@@ -36,8 +37,14 @@ export interface MatchPanelProps {
     offTurnAction?: MatchPanelAction | null
     /** Whose moves the history calls «yours». Null: the teams are named instead. */
     userSide: Side | null
-    /** How the history names the rival. Defaults to «Rival». */
+    /** How the history names the rival. Defaults to the rival card's name, then «Rival». */
     rivalName?: string
+    /**
+     * The rival card, above the panel: between the scoreboard and the actions beside
+     * the board, or under the board when stacked. Left out in a compact container,
+     * where the scoreboard's «Rival ⓘ» opens the same data (Story 8.3).
+     */
+    rival?: RivalView | null
     className?: string
 }
 
@@ -57,8 +64,9 @@ export interface MatchPanelProps {
  * in the middle of a turn.
  */
 export function MatchPanel({
-    back, isMyTurn, waitingLabel, kingMustRelease = false, onEndTurn, offTurnAction, userSide, rivalName, className,
+    back, isMyTurn, waitingLabel, kingMustRelease = false, onEndTurn, offTurnAction, userSide, rivalName: rivalNameProp, rival, className,
 }: MatchPanelProps) {
+    const rivalName = rivalNameProp ?? rival?.name
     const t = useGameT()
     const compact = useGameLayout()?.layout.compact ?? false
     const [historyOpen, setHistoryOpen] = useState(false)
@@ -104,7 +112,7 @@ export function MatchPanel({
         }
     }, [historyOpen])
 
-    return (
+    const panel = (
         <div
             ref={rootRef}
             data-testid="match-panel"
@@ -180,6 +188,15 @@ export function MatchPanel({
                     </div>
                 )}
             </div>
+        </div>
+    )
+    // The same wrapper with or without the card: a rotation between compact and not
+    // only adds or drops the card, and never remounts the panel (its focus, its open
+    // history).
+    return (
+        <div className="flex flex-col gap-3 min-w-0">
+            {rival && !compact && <RivalCard rival={rival} />}
+            {panel}
         </div>
     )
 }

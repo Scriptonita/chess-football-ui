@@ -1,6 +1,6 @@
 import { createContext, useContext, type ReactNode } from 'react'
 import { MotionConfig } from 'framer-motion'
-import { SHORT_KEY, LONG_KEY, type PieceShortKey, type PieceLongKey, type MoveHistoryType } from '@scriptonita/chess-football-engine'
+import { SHORT_KEY, LONG_KEY, type PieceShortKey, type PieceLongKey, type MoveHistoryType, type BotPersona } from '@scriptonita/chess-football-engine'
 
 /**
  * A translator scoped to the `game` namespace: `t('yourTurn')`, `t('move')`, …
@@ -44,6 +44,11 @@ const STATIC_I18N_KEYS = [
   'move',
   'offsideWarning',
   'pass',
+  'rival.close',
+  'rival.kind.bot',
+  'rival.kind.human',
+  'rival.viewCard',
+  'rival.viewData',
   'scoreboard.firstTo',
   'scoreboard.rival',
   'scoreboard.summary',
@@ -101,8 +106,15 @@ const HISTORY_LAST_I18N_KEYS: HistoryLastI18nKey[] = (['mine', 'rival'] as const
   (who) => HISTORY_TYPES.map((type) => `history.last.${who}.${type}` as HistoryLastI18nKey),
 )
 
+/** `rival.level.*` — one per bot difficulty the engine's catalog uses (`rival.tsx`). */
+const RIVAL_LEVELS = ['beginner', 'intermediate', 'advanced', 'expert', 'legendary'] as const satisfies readonly BotPersona['difficulty'][]
+const RIVAL_LEVELS_COVER_ENGINE: [Exclude<BotPersona['difficulty'], (typeof RIVAL_LEVELS)[number]>] extends [never] ? true : never = true
+void RIVAL_LEVELS_COVER_ENGINE
+type RivalLevelI18nKey = `rival.level.${(typeof RIVAL_LEVELS)[number]}`
+const RIVAL_LEVEL_I18N_KEYS: RivalLevelI18nKey[] = RIVAL_LEVELS.map((level) => `rival.level.${level}` as RivalLevelI18nKey)
+
 /** Union of every `game`-namespace key the package reads. */
-export type GameI18nKey = (typeof STATIC_I18N_KEYS)[number] | PieceI18nKey | EventToastI18nKey | HistoryLastI18nKey
+export type GameI18nKey = (typeof STATIC_I18N_KEYS)[number] | PieceI18nKey | EventToastI18nKey | HistoryLastI18nKey | RivalLevelI18nKey
 
 /**
  * Manifest of every `game`-namespace key the package's components read via `useGameT`.
@@ -116,6 +128,7 @@ export const GAME_I18N_KEYS: readonly GameI18nKey[] = [
   ...PIECE_I18N_KEYS,
   ...EVENT_TOAST_I18N_KEYS,
   ...HISTORY_LAST_I18N_KEYS,
+  ...RIVAL_LEVEL_I18N_KEYS,
 ]
 
 /**

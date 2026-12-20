@@ -1,0 +1,171 @@
+import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest'
+import { act, render, screen, fireEvent } from '@testing-library/react'
+import { STARTER_BOT } from '@scriptonita/chess-football-engine'
+import { RivalCard, botRivalView, type RivalView } from './rival'
+import { GameLayout } from './game-layout'
+import { CompactScoreboard } from './compact-scoreboard'
+import { MatchPanel } from './match-panel'
+import { useGameStore, getInitialBoardState } from '../../store/use-game-store'
+import { GameI18nProvider, type GameTranslator } from '../../i18n'
+
+const t: GameTranslator = (key, values) => (values ? `${key}(${Object.values(values).join('|')})` : key)
+const withI18n = (node: React.ReactNode) => <GameI18nProvider t={t}>{node}</GameI18nProvider>
+
+const bot = botRivalView(STARTER_BOT)
+const LONG = 'Un nombre de rival que pasa de veinticuatro caracteres'
+
+// jsdom has no layout: the layout's box reports the size each test gives it.
+let size = { width: 1366, height: 768 }
+const observers = new Set<() => void>()
+class FakeResizeObserver {
+    constructor(private cb: () => void) {}
+    observe() { observers.add(this.cb) }
+    disconnect() { observers.delete(this.cb) }
+    unobserve() {}
+}
+const resize = (width: number, height: number) => act(() => {
+    size = { width, height }
+    for (const cb of [...observers]) cb()
+})
+const originals = {
+    offsetWidth: Object.getOwnPropertyDescriptor(HTMLElement.prototype, 'offsetWidth')!,
+    offsetHeight: Object.getOwnPropertyDescriptor(HTMLElement.prototype, 'offsetHeight')!,
+}
+const sizeOf = (el: HTMLElement) => (el.dataset.testid === 'game-layout' ? size : { width: 0, height: 0 })
+
+beforeEach(() => {
+    size = { width: 1366, height: 768 }
+    vi.stubGlobal('ResizeObserver', FakeResizeObserver)
+    Object.defineProperty(HTMLElement.prototype, 'offsetWidth', { configurable: true, get(this: HTMLElement) { return sizeOf(this).width } })
+    Object.defineProperty(HTMLElement.prototype, 'offsetHeight', { configurable: true, get(this: HTMLElement) { return sizeOf(this).height } })
+    useGameStore.setState({ boardState: getInitialBoardState('white'), selectedPieceId: null, interactionMode: null, authority: 'local' })
+})
+afterEach(() => {
+    vi.unstubAllGlobals()
+    observers.clear()
+    Object.defineProperty(HTMLElement.prototype, 'offsetWidth', originals.offsetWidth)
+    Object.defineProperty(HTMLElement.prototype, 'offsetHeight', originals.offsetHeight)
+})
+
+function renderMatch(rival: RivalView | null = bot) {
+    return render(withI18n(
+        <GameLayout
+            scoreboard={<CompactScoreboard userSide="white" goalTarget={3} rival={rival} />}
+            board={<div />}
+            panel={<MatchPanel back={{ label: 'Menú', onClick: () => {} }} isMyTurn onEndTurn={() => {}} userSide="white" rival={rival} />}
+        />,
+    ))
+}
+
+describe('botRivalView', () => {
+    it('takes the bot\'s card from the engine catalog', () => {
+        expect(bot).toEqual({ kind: 'bot', name: STARTER_BOT.name, difficulty: 'beginner', description: STARTER_BOT.description, avatar: STARTER_BOT.avatar })
+        expect(botRivalView(STARTER_BOT, 'Rookie').name).toBe('Rookie')
+    })
+})
+
+describe('RivalCard and its dialog', () => {
+    it('shows the name and the kind, and a name that holds the visible text', () => {
+        render(withI18n(<RivalCard rival={bot} />))
+        const card = screen.getByTestId('rival-card')
+        expect(card).toHaveTextContent(STARTER_BOT.name)
+        expect(card).toHaveTextContent('rival.kind.bot(rival.level.beginner)')
+        expect(card).toHaveAccessibleName(`rival.viewCard(${STARTER_BOT.name}). rival.kind.bot(rival.level.beginner)`)
+        expect(card.className).toMatch(/(?:^|\s)h-12(?:\s|$)/)
+    })
+
+    it('opens the bot\'s data, with no human figures, and closes with Escape back on the card', () => {
+        render(withI18n(<RivalCard rival={bot} />))
+        const card = screen.getByTestId('rival-card')
+        card.focus()
+        fireEvent.click(card)
+        const dialog = screen.getByRole('dialog', { name: STARTER_BOT.name })
+        expect(dialog).toHaveTextContent('rival.kind.bot(rival.level.beginner)')
+        expect(dialog).toHaveTextContent(STARTER_BOT.description)
+        expect(dialog).not.toHaveTextContent(/rival\.headToHead|trophy/)
+
+        fireEvent.keyDown(document, { key: 'Escape' })
+        expect(screen.queryByRole('dialog')).toBeNull()
+        expect(card).toHaveFocus()
+    })
+
+    it('closes with its button and with a press outside', () => {
+        render(withI18n(<RivalCard rival={bot} />))
+        fireEvent.click(screen.getByTestId('rival-card'))
+        fireEvent.click(screen.getByRole('button', { name: 'rival.close' }))
+        expect(screen.queryByRole('dialog')).toBeNull()
+
+        fireEvent.click(screen.getByTestId('rival-card'))
+        fireEvent.click(screen.getByTestId('rival-dialog-backdrop'))
+        expect(screen.queryByRole('dialog')).toBeNull()
+    })
+
+    it('truncates a long name on the card and shows it whole, in its own direction, in the dialog', () => {
+        render(withI18n(<RivalCard rival={{ kind: 'human', name: LONG }} />))
+        const card = screen.getByTestId('rival-card')
+        expect(card).toHaveAttribute('title', LONG)
+        expect(card.querySelector('bdi')!.className).toMatch(/\btruncate\b/)
+        fireEvent.click(card)
+        const title = screen.getByRole('heading', { name: LONG })
+        expect(title).toHaveAttribute('dir', 'auto')
+        expect(title.className).toContain('[overflow-wrap:anywhere]')
+        expect(screen.getByRole('dialog')).toHaveTextContent('rival.kind.human')
+    })
+
+    it('names a blank rival «Rival»', () => {
+        render(withI18n(<RivalCard rival={{ kind: 'human', name: '  ' }} />))
+        expect(screen.getByTestId('rival-card')).toHaveTextContent('scoreboard.rival')
+    })
+})
+
+describe('the rival in a match', () => {
+    it('shows a card above the panel on a desktop or tablet container, and no «Rival ⓘ»', () => {
+        renderMatch()
+        const card = screen.getByTestId('rival-card')
+        expect(card.compareDocumentPosition(screen.getByTestId('match-panel')) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy()
+        expect(screen.queryByTestId('rival-info')).toBeNull()
+    })
+
+    it('has no card on a phone, in either orientation: «Rival ⓘ» opens the same data and keeps the match as it was', () => {
+        for (const [w, h] of [[390, 844], [844, 390]] as const) {
+            const { unmount } = renderMatch()
+            resize(w, h)
+            expect(screen.queryByTestId('rival-card')).toBeNull()
+            const info = screen.getByRole('button', { name: 'scoreboard.rival · rival.viewData' })
+            expect(info.className).toMatch(/\bmin-w-11\b/)
+            expect(info.className).toMatch(/\bmin-h-11\b/)
+
+            const holder = useGameStore.getState().boardState!.ball.holderId!
+            useGameStore.setState({ selectedPieceId: holder })
+            const before = useGameStore.getState()
+            info.focus()
+            fireEvent.click(info)
+            expect(screen.getByRole('dialog', { name: STARTER_BOT.name })).toBeInTheDocument()
+            fireEvent.keyDown(document, { key: 'Escape' })
+            expect(screen.queryByRole('dialog')).toBeNull()
+            expect(info).toHaveFocus()
+            const after = useGameStore.getState()
+            expect(after.selectedPieceId).toBe(before.selectedPieceId)
+            expect(after.boardState).toBe(before.boardState)
+            unmount()
+        }
+    })
+
+    it('adds or drops the card on rotation without remounting the panel', () => {
+        renderMatch()
+        fireEvent.click(screen.getByTestId('match-history-button'))
+        expect(screen.getByTestId('match-history-list')).toBeInTheDocument()
+        const panel = screen.getByTestId('match-panel')
+        resize(390, 844)
+        expect(screen.queryByTestId('rival-card')).toBeNull()
+        expect(screen.getByTestId('match-panel')).toBe(panel)
+        expect(screen.getByTestId('match-history-list')).toBeInTheDocument()
+    })
+
+    it('shows neither without a rival', () => {
+        renderMatch(null)
+        expect(screen.queryByTestId('rival-card')).toBeNull()
+        resize(390, 844)
+        expect(screen.queryByTestId('rival-info')).toBeNull()
+    })
+})

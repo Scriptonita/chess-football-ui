@@ -3,6 +3,8 @@ import { useGameStore } from '../../store/use-game-store'
 import { cn } from '../../lib/utils'
 import { useGameT } from '../../i18n'
 import { WHITE_PIECE_STYLE, BLACK_PIECE_STYLE } from './game-piece'
+import { useGameLayout } from './game-layout'
+import { RivalInfoButton, type RivalView } from './rival'
 
 interface CompactScoreboardProps {
     /** The local player's side; «Tú» is always this side, whatever its colour. */
@@ -14,6 +16,11 @@ interface CompactScoreboardProps {
      * goal outside the store (the board still shows the goal's source score).
      */
     score?: { white: number, black: number } | null
+    /**
+     * Who the rival is. In a compact container, where the rival card does not fit,
+     * «Rival» becomes «Rival ⓘ», a button that opens the card's dialog (Story 8.3).
+     */
+    rival?: RivalView | null
     className?: string
 }
 
@@ -23,8 +30,9 @@ interface CompactScoreboardProps {
  * over the full width. Names, avatars and the turn live elsewhere: the rival card
  * (Story 8.3) and TurnStatus.
  */
-export function CompactScoreboard({ userSide, goalTarget, score: scoreOverride, className }: CompactScoreboardProps) {
+export function CompactScoreboard({ userSide, goalTarget, score: scoreOverride, rival: rivalView, className }: CompactScoreboardProps) {
     const t = useGameT()
+    const compact = useGameLayout()?.layout.compact ?? false
     const boardScore = useGameStore(s => s.boardState?.score)
     const score = scoreOverride ?? boardScore
     if (!score) return null
@@ -44,9 +52,11 @@ export function CompactScoreboard({ userSide, goalTarget, score: scoreOverride, 
             <p className="sr-only">
                 {t('scoreboard.summary', { you, rival, youTeam: team(userSide), rivalTeam: team(rivalSide), goals: goalTarget })}
             </p>
-            <div className="grid grid-cols-[1fr_auto_1fr] items-center gap-3" aria-hidden="true">
+            {/* The sentence above says it all: each part is hidden, but for the rival
+                button, which is a control of its own. */}
+            <div className="grid grid-cols-[1fr_auto_1fr] items-center gap-3">
                 <SideLabel label={t('scoreboard.you')} side={userSide} />
-                <div className="flex flex-col items-center">
+                <div className="flex flex-col items-center" aria-hidden="true">
                     <span className="font-anton text-2xl leading-none text-fg-primary tabular-nums whitespace-nowrap">
                         {you}<span className="mx-2 text-fg-muted">–</span>{rival}
                     </span>
@@ -54,7 +64,15 @@ export function CompactScoreboard({ userSide, goalTarget, score: scoreOverride, 
                         {t('scoreboard.firstTo', { goals: goalTarget })}
                     </span>
                 </div>
-                <SideLabel label={t('scoreboard.rival')} side={rivalSide} align="end" />
+                {compact && rivalView
+                    ? (
+                        <RivalInfoButton
+                            rival={rivalView}
+                            className="justify-self-end max-w-full"
+                            label={<SideLabel label={t('scoreboard.rival')} side={rivalSide} align="end" />}
+                        />
+                    )
+                    : <SideLabel label={t('scoreboard.rival')} side={rivalSide} align="end" />}
             </div>
         </div>
     )
@@ -62,7 +80,7 @@ export function CompactScoreboard({ userSide, goalTarget, score: scoreOverride, 
 
 function SideLabel({ label, side, align = 'start' }: { label: string, side: Side, align?: 'start' | 'end' }) {
     return (
-        <span className={cn('flex items-center gap-1.5 min-w-0 font-inter text-sm font-semibold text-fg-primary', align === 'end' && 'justify-self-end flex-row-reverse')}>
+        <span aria-hidden="true" className={cn('flex items-center gap-1.5 min-w-0 font-inter text-sm font-semibold text-fg-primary', align === 'end' && 'justify-self-end flex-row-reverse')}>
             {/* The team colour: the same chip as the pieces, whose border keeps white
                 visible on a light surface and black on a dark one. */}
             <span
