@@ -192,11 +192,12 @@ export function MatchPanel({
                 <KeyboardShortcutsButton className="shrink-0" />
             </div>
 
-            {context != null && (
-                <div data-testid="match-context" className="h-5 -mt-1 flex items-center gap-1.5 min-w-0 overflow-hidden whitespace-nowrap font-inter text-xs text-fg-muted">
+            {/* Truthy only: a host's `cond && <X/>` that is false draws no empty row. */}
+            {context ? (
+                <div data-testid="match-context" className="h-5 -mt-1 flex items-center gap-1 min-w-0 overflow-hidden whitespace-nowrap font-inter text-xs text-fg-muted">
                     {context}
                 </div>
-            )}
+            ) : null}
 
             {/* The turn row stays in sight while the history is open: it is the live region
                 that says whose turn it is. */}

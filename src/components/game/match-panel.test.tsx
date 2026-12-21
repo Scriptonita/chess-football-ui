@@ -857,8 +857,18 @@ describe('MatchPanel — context', () => {
         expect(line).toHaveTextContent('Entrenamiento guardado · Guardado')
         expect(line.className).toContain('h-5')
         expect(line.className).toContain('whitespace-nowrap')
+        // Long context clips inside the panel instead of widening it.
+        expect(line.className).toContain('min-w-0')
+        expect(line.className).toContain('overflow-hidden')
+        // Under the first row (the way back), above the turn row.
+        expect(line.previousElementSibling).toContainElement(screen.getByRole('button', { name: /Menú$/ }))
+        expect(line.compareDocumentPosition(screen.getByTestId('turn-status')) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy()
         unmount()
-        renderPanel({ userSide: 'white', isMyTurn: true })
+        const again = renderPanel({ userSide: 'white', isMyTurn: true })
+        expect(screen.queryByTestId('match-context')).toBeNull()
+        again.unmount()
+        // A host's `cond && <X/>` that is false draws no empty row either.
+        renderPanel({ userSide: 'white', isMyTurn: true, context: false })
         expect(screen.queryByTestId('match-context')).toBeNull()
     })
 })
