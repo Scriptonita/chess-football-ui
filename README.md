@@ -330,6 +330,13 @@ cancel button is the primary one) and `returnFocus`. New `game` keys:
 `endTurnDialog.{eyebrow,title,keepPlaying,confirm}` and
 `endTurnDialog.remaining.{one,other}`.
 
+### Match context (0.11.0)
+
+`MatchPanel` takes an optional `context` (Story 8.12): one line under the first row that
+says what kind of match this is and its state, e.g. «Entrenamiento guardado · Blancas ·
+Primero a 3 · 5 PA por turno · Guardado». It is one fixed-height line (`h-5`, no wrap)
+whatever it says, so the panel keeps its height. Without it, no row is drawn.
+
 ### Retired in 0.11.0
 
 `Scoreboard`, `MiniScoreboard`, `PlayerIdentity`, `TurnBanner`, `ActionPoints`,

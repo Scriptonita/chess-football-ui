@@ -60,6 +60,12 @@ export interface MatchPanelProps {
      * same data instead (Story 8.3).
      */
     rival?: RivalView | null
+    /**
+     * What kind of match this is and its state, in one line under the first row
+     * (Story 8.12): e.g. a saved training, its settings and whether the last action
+     * is stored. One line whatever it says, so the panel keeps its height.
+     */
+    context?: ReactNode
     className?: string
 }
 
@@ -79,7 +85,7 @@ export interface MatchPanelProps {
  * in the middle of a turn.
  */
 export function MatchPanel({
-    back, isMyTurn, waitingLabel, turnError, kingMustRelease = false, onEndTurn, offTurnAction, userSide, rivalName: rivalNameProp, rival, className,
+    back, isMyTurn, waitingLabel, turnError, kingMustRelease = false, onEndTurn, offTurnAction, userSide, rivalName: rivalNameProp, rival, context, className,
 }: MatchPanelProps) {
     const rivalName = rivalNameProp ?? rival?.name
     const t = useGameT()
@@ -185,6 +191,12 @@ export function MatchPanel({
                 />
                 <KeyboardShortcutsButton className="shrink-0" />
             </div>
+
+            {context != null && (
+                <div data-testid="match-context" className="h-5 -mt-1 flex items-center gap-1.5 min-w-0 overflow-hidden whitespace-nowrap font-inter text-xs text-fg-muted">
+                    {context}
+                </div>
+            )}
 
             {/* The turn row stays in sight while the history is open: it is the live region
                 that says whose turn it is. */}

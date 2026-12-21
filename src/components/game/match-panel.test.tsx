@@ -847,3 +847,18 @@ describe('TurnStatus — a notice where the panel has no card (compact)', () => 
         expect(screen.getByRole('status').className).not.toMatch(/\bsr-only\b/)
     })
 })
+
+// Story 8.12: a line of context under the first row, one line whatever it says.
+describe('MatchPanel — context', () => {
+    it('shows the host\'s context in one fixed-height line, and nothing without it', () => {
+        useGameStore.setState({ boardState: getInitialBoardState('white'), authority: 'local' })
+        const { unmount } = renderPanel({ userSide: 'white', isMyTurn: true, context: <span>Entrenamiento guardado · Guardado</span> })
+        const line = screen.getByTestId('match-context')
+        expect(line).toHaveTextContent('Entrenamiento guardado · Guardado')
+        expect(line.className).toContain('h-5')
+        expect(line.className).toContain('whitespace-nowrap')
+        unmount()
+        renderPanel({ userSide: 'white', isMyTurn: true })
+        expect(screen.queryByTestId('match-context')).toBeNull()
+    })
+})
