@@ -184,6 +184,21 @@ function shot(scorer: 'white' | 'black'): BoardState {
 
 // Story 8.8: after a goal the panel says who scored and who kicks off, with no confirmation.
 describe('MatchPanel — the kick-off after a goal', () => {
+    // Story 8.10: the result's board after a deciding goal on the kick-off turn tells
+    // no kick-off, neither in the turn row nor in the history.
+    it('tells no kick-off on the board of the goal that decides the match', () => {
+        // The goal of a kick-off turn: still turn 1 when it lands.
+        const final = resolveGoal({ ...shot('white'), score: { white: 2, black: 1 }, turnNumber: 1 }, 3)!
+        expect(final.status).toBe('finished')
+        expect(final.boardState.turnNumber).toBe(1)
+        useGameStore.setState({ boardState: final.boardState, authority: 'local' })
+        renderPanel({ userSide: 'white', isMyTurn: final.boardState.turn === 'white' })
+        expect(screen.getByTestId('match-history-button')).not.toHaveTextContent(/history\.kickoff/)
+        expect(screen.getByTestId('turn-status')).not.toHaveTextContent('turnStatus.yoursKickoff')
+        fireEvent.click(screen.getByTestId('match-history-button'))
+        expect(screen.queryByTestId('history-period')).toBeNull()
+    })
+
     for (const [scorer, userSide, who, score] of [
         ['white', 'white', 'rival', '1 \u2212 0'],
         ['white', 'black', 'mine', '0 \u2212 1'],

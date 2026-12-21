@@ -8,7 +8,7 @@ import { useGameT, type GameTranslator } from '../../i18n'
 import { cn } from '../../lib/utils'
 import { isModalOpen } from '../../lib/use-dialog-a11y'
 import { newHistoryEntries } from '../../lib/history-diff'
-import { kickoffSide } from '../../lib/match-notice'
+import { hasKickoffPeriod, kickoffSide } from '../../lib/match-notice'
 import { passUsedReasonToExplain } from '../../lib/pass-used'
 import { Button } from '../ui/button'
 import { ConfirmDialog } from '../ui/confirm-dialog'
@@ -91,7 +91,9 @@ export function MatchPanel({
     const selectedPieceId = useGameStore(s => s.selectedPieceId)
     // After a goal, the open history starts its period with the kick-off.
     const board = useGameStore(s => s.boardState)
-    const kickoffLabel = board && board.score.white + board.score.black > 0
+    // Not on the board of a goal: its kick-off (if any) is still to come, and its score
+    // already counts the new goal.
+    const kickoffLabel = board && hasKickoffPeriod(board)
         ? describeKickoff(board, t, userSide, rivalName)
         : undefined
     // The layout decides whether the card fits; it only needs to know there is one.
@@ -335,7 +337,7 @@ function HistoryButton({ open, controls, userSide, rivalName, onClick, ref }: Hi
     const board = useGameStore(s => s.boardState)
     const label = last
         ? describeHistoryEntry(last, t, userSide, rivalName)
-        : board && board.score.white + board.score.black > 0 ? describeKickoff(board, t, userSide, rivalName) : t('history.start')
+        : board && hasKickoffPeriod(board) ? describeKickoff(board, t, userSide, rivalName) : t('history.start')
     return (
         <button
             ref={ref}

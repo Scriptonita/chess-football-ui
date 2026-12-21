@@ -299,6 +299,11 @@ New `game` keys: `notice.kickoff.{mine,rival}` (`{name}`, `{square}`),
 `history.kickoff.{mine,rival}` (`{name}`, `{score}`) and `turnStatus.yoursKickoff`.
 Gone: `history.afterGoal` and `eventToast.goal`.
 
+A goal's own board (`lastMove.type === 'goal'`: its celebration, or the result when it
+decides the match) tells no kick-off: `isKickoffTurn` and `hasKickoffPeriod` leave it out,
+so a deciding goal scored on a kick-off turn says nothing about a kick-off to come.
+`isGoalBoard` tells that board.
+
 ### Ending the turn with points left (0.11.0)
 
 Story 8.9 (RI-42, UX-DR-I11). With action points left, End turn opens a

@@ -37,7 +37,7 @@ export {
 // received online, Story 12.4).
 export { useStatePlayer, type StatePlayer, type PlayStatesOptions } from './hooks/use-state-player'
 export { useMatchNotice, describeMatchNotice } from './hooks/use-match-notice'
-export { deriveMatchNotice, isKickoffTurn, isNextAction, isTurnChange, kickoffSide, type MatchNotice, type MatchNoticeKind } from './lib/match-notice'
+export { deriveMatchNotice, isKickoffTurn, isGoalBoard, hasKickoffPeriod, isNextAction, isTurnChange, kickoffSide, type MatchNotice, type MatchNoticeKind } from './lib/match-notice'
 
 // ── UI primitives ─────────────────────────────────────────────────────────────
 export { Button, type ButtonProps } from './components/ui/button'

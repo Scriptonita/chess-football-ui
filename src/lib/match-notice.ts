@@ -23,9 +23,23 @@ export interface MatchNotice {
 const at = (p: Position) => `${p.x},${p.y}`
 const goals = (b: BoardState) => (b.score?.white ?? 0) + (b.score?.black ?? 0)
 
-/** The first turn after a goal (`resolveGoal` starts the count again at 1). */
+/** The board a goal leaves: its celebration, or the result when it decides the match. */
+export function isGoalBoard(b: BoardState): boolean {
+    return b.lastMove?.type === 'goal'
+}
+
+/**
+ * The first turn after a goal (`resolveGoal` starts the count again at 1). Not the
+ * board of a goal itself: a goal scored on the kick-off turn leaves turn 1 too, and
+ * when it decides the match there is no kick-off to come.
+ */
 export function isKickoffTurn(b: BoardState): boolean {
-    return goals(b) > 0 && (b.turnNumber ?? 1) === 1
+    return goals(b) > 0 && (b.turnNumber ?? 1) === 1 && !isGoalBoard(b)
+}
+
+/** Since the last goal, and while no goal is on the board: the period has a kick-off to tell. */
+export function hasKickoffPeriod(b: BoardState): boolean {
+    return goals(b) > 0 && !isGoalBoard(b)
 }
 
 /**

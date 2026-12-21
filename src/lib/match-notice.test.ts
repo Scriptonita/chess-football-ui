@@ -1,7 +1,7 @@
 import { describe, it, expect } from 'vitest'
 import { applyEndTurn, applyMove, applyPass, getValidPasses, resolveGoal, type BoardState } from '@scriptonita/chess-football-engine'
 import { getInitialBoardState } from '../store/use-game-store'
-import { deriveMatchNotice, isNextAction, kickoffSide } from './match-notice'
+import { deriveMatchNotice, hasKickoffPeriod, isKickoffTurn, isNextAction, kickoffSide } from './match-notice'
 
 const start = () => getInitialBoardState('white')
 const piece = (b: BoardState, id: string) => b.pieces.find(p => p.id === id)!
@@ -157,6 +157,22 @@ describe('deriveMatchNotice — the kick-off after a goal (Story 8.8)', () => {
         // Black ends its kick-off turn: by then the kick-off is no longer news.
         const over = applyEndTurn(kickoff)
         expect(deriveMatchNotice(impact, over)).toBeNull()
+    })
+
+    // Story 8.10: a goal scored on the kick-off turn leaves turn 1 too; when it decides
+    // the match there is no kick-off to tell, and the board is the result's.
+    it('is not told for the goal that decides the match on a kick-off turn', () => {
+        // The goal of a kick-off turn: still turn 1 when it lands.
+        const impact: BoardState = { ...shot('white'), score: { white: 2, black: 0 }, turnNumber: 1 }
+        const final = resolveGoal(impact, 3)!
+        expect(final.status).toBe('finished')
+        expect(isKickoffTurn(final.boardState)).toBe(false)
+        expect(hasKickoffPeriod(final.boardState)).toBe(false)
+        expect(deriveMatchNotice(impact, final.boardState)).toBeNull()
+        // The control: the same goal short of the target does start a kick-off.
+        const kickoff = resolveGoal({ ...impact, score: { white: 0, black: 0 } }, 3)!.boardState
+        expect(isKickoffTurn(kickoff)).toBe(true)
+        expect(hasKickoffPeriod(kickoff)).toBe(true)
     })
 
     it('finds the side that kicked off from the turn count, whatever has happened since', () => {
