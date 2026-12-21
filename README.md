@@ -268,11 +268,30 @@ the turn, in words, not by a floating banner.
   interceptions and offsides to it, so they are not heard twice.
 - `describeMatchNotice(notice, t, userSide, rivalName)` picks the `mine` or `rival`
   sentence; with no user side (a spectator) it uses the `rival` ones.
-- `EventToast` keeps goal and tackle only: interception and offside are the notice's.
+- `EventToast` keeps goal and tackle only: interception and offside are the notice's
+  (goal goes too in Story 8.8, below).
 
 New `game` keys: `notice.{interception,offside,kingMustPass,kingReleased}.{mine,rival}`
 (`{name}`, `{square}`, and `{piece}` for an interception, in lower case). Gone:
 `eventToast.interception` and `eventToast.offside`.
+
+### The kick-off after a goal (0.11.0)
+
+Story 8.8 (RI-41): after a goal that does not end the match, the panel says who scored
+and who kicks off, and the history keeps it, with nothing to confirm.
+
+- `deriveMatchNotice` gives `kickoff` when the score goes up (`resolveGoal`'s
+  kick-off: the formation again, the side that conceded on its turn, its queen on the
+  ball): «Gol del rival. Sacas tú con tu dama en E6.» / «¡Gol tuyo! Saca Canterano con
+  su dama en E7.». It lasts like any notice; an echo of the kick-off board does not say
+  it again. A goal that ends the match gives none: the host shows the result.
+- While the new period has no entry, the folded history and the open list say
+  `describeKickoff(board, t, userSide, rivalName)`: «Gol del rival (0 − 1). Sacas tú.».
+- `EventToast` keeps the tackle only: the host's goal announcement says who scored.
+
+New `game` keys: `notice.kickoff.{mine,rival}` (`{name}`, `{square}`) and
+`history.kickoff.{mine,rival}` (`{name}`, `{score}`). Gone: `history.afterGoal` and
+`eventToast.goal`. `MoveHistory` takes `emptyLabel`.
 
 ### Retired in 0.11.0
 

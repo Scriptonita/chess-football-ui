@@ -9,13 +9,13 @@ interface EventToastProps {
 }
 
 // Interceptions and offsides are told by the match panel's notice, until the next
-// action (Story 8.7): a toast that leaves after 2.5 s would say them twice.
-type ToastEvent = 'goal' | 'tackle'
+// action (Story 8.7); a goal by the host's goal announcement, which says who scored,
+// and then by the kick-off notice (Story 8.8). A toast would say them twice.
+type ToastEvent = 'tackle'
 
-const TOASTABLE: ReadonlySet<string> = new Set<ToastEvent>(['goal', 'tackle'])
+const TOASTABLE: ReadonlySet<string> = new Set<ToastEvent>(['tackle'])
 
 const TOAST_CONFIG: Record<ToastEvent, string> = {
-    goal:         'bg-accent-green/20 border-accent-green/60 text-accent-green-light',
     tackle:       'bg-warning/20 border-warning/50 text-warning',
 }
 

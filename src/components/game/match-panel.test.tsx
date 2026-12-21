@@ -1,6 +1,6 @@
 import { describe, it, expect, beforeEach, vi } from 'vitest'
 import { render, screen, fireEvent, within, act } from '@testing-library/react'
-import { applyEndTurn, applyMove, applyPass, type BoardState, type MoveHistoryEntry } from '@scriptonita/chess-football-engine'
+import { applyEndTurn, applyMove, applyPass, resolveGoal, type BoardState, type MoveHistoryEntry } from '@scriptonita/chess-football-engine'
 import { MatchPanel, describeHistoryEntry } from './match-panel'
 import { TurnStatus } from './turn-status'
 import { useGameStore, getInitialBoardState } from '../../store/use-game-store'
@@ -156,11 +156,71 @@ describe('MatchPanel — history', () => {
         expect(screen.queryByTestId('match-history-list')).toBeNull()
     })
 
-    it('says the match is under way after a goal, whose kick-off starts the history again', () => {
-        const s = useGameStore.getState().boardState!
-        useGameStore.setState({ boardState: { ...s, score: { white: 1, black: 0 }, moveHistory: [] } })
+    it('says who scored and who kicks off after a goal, whose kick-off starts the history again', () => {
+        const kickoff = resolveGoal(shot('white'), 3)!.boardState
+        useGameStore.setState({ boardState: kickoff })
         renderPanel()
-        expect(screen.getByTestId('match-history-button')).toHaveTextContent('history.afterGoal')
+        expect(screen.getByTestId('match-history-button')).toHaveTextContent('history.kickoff.rival(\u2068Rookie\u2069|1 \u2212 0)')
+        fireEvent.click(screen.getByTestId('match-history-button'))
+        expect(screen.getByTestId('match-history-list')).toHaveTextContent('history.kickoff.rival(\u2068Rookie\u2069|1 \u2212 0)')
+    })
+})
+
+/** A knight at an L from the rival king, on the ball, shoots: the board after the goal. */
+function shot(scorer: 'white' | 'black'): BoardState {
+    const s0 = getInitialBoardState(scorer)
+    const knight = scorer === 'white' ? 'white_knight_2_4' : 'black_knight_2_7'
+    const from = scorer === 'white' ? { x: 3, y: 8 } : { x: 3, y: 3 }
+    const s: BoardState = {
+        ...s0,
+        pieces: s0.pieces.map(p => (p.id === knight ? { ...p, pos: from } : p)),
+        ball: { pos: from, holderId: knight },
+    }
+    const king = s.pieces.find(p => p.type === 'king' && p.side !== scorer)!
+    const after = applyPass(s, king.pos).boardState
+    expect(after.lastMove?.type).toBe('goal')
+    return after
+}
+
+// Story 8.8: after a goal the panel says who scored and who kicks off, with no confirmation.
+describe('MatchPanel — the kick-off after a goal', () => {
+    for (const [scorer, userSide, who, score] of [
+        ['white', 'white', 'rival', '1 \u2212 0'],
+        ['white', 'black', 'mine', '0 \u2212 1'],
+        ['black', 'white', 'mine', '0 \u2212 1'],
+        ['black', 'black', 'rival', '1 \u2212 0'],
+    ] as const) {
+        it(`${scorer} scores, the player is ${userSide}: the notice says it, and so does the history`, () => {
+            const impact = shot(scorer)
+            const goal = resolveGoal(impact, 3)!
+            expect(goal.status).toBe('kickoff')
+            useGameStore.setState({ boardState: impact, authority: 'local' })
+            renderPanel({ userSide, isMyTurn: goal.boardState.turn === userSide })
+            act(() => useGameStore.getState().setBoardState(goal.boardState))
+            // The side that conceded kicks off, its queen on the ball.
+            const serving = goal.boardState.turn
+            expect(serving).toBe(scorer === 'white' ? 'black' : 'white')
+            const queen = goal.boardState.pieces.find(p => p.type === 'queen' && p.side === serving)!
+            expect(goal.boardState.ball.holderId).toBe(queen.id)
+            const sq = String.fromCharCode(65 + queen.pos.x) + (queen.pos.y + 1)
+            expect(screen.getByTestId('match-notice-line')).toHaveTextContent(`pieces.queen · ${sq}`)
+            expect(screen.getByTestId('match-notice-status').textContent).toBe(`notice.kickoff.${who}(\u2068Rookie\u2069|${sq})`)
+            expect(screen.getByTestId('match-history-button')).toHaveTextContent(`history.kickoff.${who}(\u2068Rookie\u2069|${score})`)
+            // Nothing asks to be confirmed: no dialog, the focus where it was.
+            expect(screen.queryByRole('dialog')).toBeNull()
+            expect(screen.queryByRole('alertdialog')).toBeNull()
+        })
+    }
+
+    it('says no kick-off for a goal that ends the match (an objective of one goal)', () => {
+        const impact = shot('white')
+        const goal = resolveGoal(impact, 1)!
+        expect(goal.status).toBe('finished')
+        useGameStore.setState({ boardState: impact, authority: 'local' })
+        renderPanel()
+        act(() => useGameStore.getState().setBoardState(goal.boardState))
+        expect(screen.queryByTestId('match-notice')).toBeNull()
+        expect(screen.getByTestId('match-notice-status').textContent).toBe('')
     })
 })
 

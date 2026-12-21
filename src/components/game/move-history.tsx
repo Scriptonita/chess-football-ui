@@ -10,6 +10,8 @@ interface MoveHistoryProps {
     scrollable?: boolean
     /** Cap the number of entries displayed; useful in compact tablet panels. */
     limit?: number
+    /** What an empty history says instead of `history.empty` (the kick-off after a goal). */
+    emptyLabel?: string
     className?: string
 }
 
@@ -17,7 +19,7 @@ interface MoveHistoryProps {
  * Move history list — chess-style notation grouped by turn.
  * Reads `boardState.moveHistory` and auto-scrolls to the latest entry.
  */
-export function MoveHistory({ scrollable = true, limit, className }: MoveHistoryProps) {
+export function MoveHistory({ scrollable = true, limit, emptyLabel, className }: MoveHistoryProps) {
     const t = useGameT()
     const boardState = useGameStore(s => s.boardState)
     const scrollRef = useRef<HTMLOListElement>(null)
@@ -41,7 +43,7 @@ export function MoveHistory({ scrollable = true, limit, className }: MoveHistory
                     className,
                 )}
             >
-                {t('history.empty')}
+                {emptyLabel ?? t('history.empty')}
             </p>
         )
     }

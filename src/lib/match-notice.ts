@@ -2,13 +2,14 @@ import type { BoardState, PieceType, Position, Side } from '@scriptonita/chess-f
 import { newHistoryEntries } from './history-diff'
 
 /** What changed the possession or the turn, as the panel says it (RI-40, UX-DR-I5). */
-export type MatchNoticeKind = 'interception' | 'offside' | 'kingMustPass' | 'kingReleased'
+export type MatchNoticeKind = 'interception' | 'offside' | 'kingMustPass' | 'kingReleased' | 'kickoff'
 
 export interface MatchNotice {
     kind: MatchNoticeKind
     /**
      * Whose deed or duty it is: the side that cut the pass, the side that was
-     * offside, the side whose king must pass or dropped the ball.
+     * offside, the side whose king must pass or dropped the ball, the side that
+     * kicks off after conceding a goal.
      */
     side: Side
     /** The piece the notice is about, for its «Caballo · C5» line. */
@@ -20,6 +21,7 @@ export interface MatchNotice {
 }
 
 const at = (p: Position) => `${p.x},${p.y}`
+const goals = (b: BoardState) => (b.score?.white ?? 0) + (b.score?.black ?? 0)
 
 /**
  * The notice a board change brings, if any (Story 8.7). Only the engine's own
@@ -31,13 +33,25 @@ const at = (p: Position) => `${p.x},${p.y}`
  * - a king that must pass, when its side's turn begins with the duty and the
  *   ball, never before;
  * - a king that dropped the ball because it did not pass in time (the engine's
- *   release at the end of that turn).
+ *   release at the end of that turn);
+ * - the kick-off after a goal that does not end the match (`resolveGoal`): the
+ *   score went up and the formation is back, with the queen of the side that
+ *   conceded on the ball and its turn.
  *
  * New entries are found by identity (`newHistoryEntries`), so a full, sliding
  * history and several actions arriving together (a resync) still count.
  */
 export function deriveMatchNotice(prev: BoardState | null | undefined, next: BoardState): MatchNotice | null {
     if (!prev || prev === next) return null
+
+    // A goal that does not end the match: the formation again, and who kicks off. Told
+    // even when the kicking side's first actions arrive with it (a duel's broadcast):
+    // the goal is said once, where the queen stands now.
+    if (goals(next) > goals(prev)) {
+        const queen = next.pieces.find(p => p.type === 'queen' && p.side === next.turn)
+        if (queen && next.ball.holderId === queen.id) return { kind: 'kickoff', side: next.turn, pieceType: 'queen', square: queen.pos }
+    }
+
     const fresh = newHistoryEntries(prev.moveHistory, next.moveHistory)
 
     // The king that kept the ball past its warning drops it as its turn ends. A king

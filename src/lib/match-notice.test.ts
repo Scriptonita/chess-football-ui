@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest'
-import { applyEndTurn, applyMove, applyPass, getValidPasses, type BoardState } from '@scriptonita/chess-football-engine'
+import { applyEndTurn, applyMove, applyPass, getValidPasses, resolveGoal, type BoardState } from '@scriptonita/chess-football-engine'
 import { getInitialBoardState } from '../store/use-game-store'
 import { deriveMatchNotice, isNextAction } from './match-notice'
 
@@ -112,6 +112,46 @@ describe('deriveMatchNotice — a king that passed in time', () => {
         expect(next.ball.holderId).toBeNull()
         expect(next.keeperBlockedId).toBe('white_king_4_1')
         expect(deriveMatchNotice(s, next)?.kind).not.toBe('kingReleased')
+    })
+})
+
+describe('deriveMatchNotice — the kick-off after a goal (Story 8.8)', () => {
+    const shot = (scorer: 'white' | 'black'): BoardState => {
+        const s0 = getInitialBoardState(scorer)
+        const knight = scorer === 'white' ? 'white_knight_2_4' : 'black_knight_2_7'
+        const from = scorer === 'white' ? { x: 3, y: 8 } : { x: 3, y: 3 }
+        const s: BoardState = { ...s0, pieces: s0.pieces.map(p => (p.id === knight ? { ...p, pos: from } : p)), ball: { pos: from, holderId: knight } }
+        return applyPass(s, s.pieces.find(p => p.type === 'king' && p.side !== scorer)!.pos).boardState
+    }
+
+    for (const scorer of ['white', 'black'] as const) {
+        it(`after a goal by ${scorer}, the side that conceded kicks off with its queen on the ball`, () => {
+            const impact = shot(scorer)
+            const goal = resolveGoal(impact, 3)!
+            const serving = scorer === 'white' ? 'black' : 'white'
+            const queen = goal.boardState.pieces.find(p => p.type === 'queen' && p.side === serving)!
+            expect(deriveMatchNotice(impact, goal.boardState)).toEqual({ kind: 'kickoff', side: serving, pieceType: 'queen', square: queen.pos })
+            // Also from a board before the impact (a duel's broadcast that skips it).
+            expect(deriveMatchNotice(start(), goal.boardState)?.kind).toBe('kickoff')
+        })
+    }
+
+    it('is told once: not again for an echo of the kick-off board, and still with the first actions arriving with it', () => {
+        const impact = shot('white')
+        const kickoff = resolveGoal(impact, 3)!.boardState
+        expect(deriveMatchNotice(kickoff, structuredClone(kickoff))).toBeNull()
+        expect(deriveMatchNotice(start(), structuredClone(start()))).toBeNull()
+        const queen = kickoff.pieces.find(p => p.type === 'queen' && p.side === 'black')!
+        const on = applyMove(kickoff, queen.id, { x: queen.pos.x + 1, y: queen.pos.y }).boardState
+        expect(deriveMatchNotice(impact, on)).toMatchObject({ kind: 'kickoff', side: 'black', square: { x: queen.pos.x + 1, y: queen.pos.y } })
+    })
+
+    it('is not told for a goal that ends the match, a match that starts, or a rematch', () => {
+        const impact = shot('white')
+        expect(deriveMatchNotice(impact, resolveGoal(impact, 1)!.boardState)).toBeNull()
+        expect(deriveMatchNotice(null, start())).toBeNull()
+        const scored = resolveGoal(impact, 3)!.boardState
+        expect(deriveMatchNotice(scored, start())).toBeNull()
     })
 })
 

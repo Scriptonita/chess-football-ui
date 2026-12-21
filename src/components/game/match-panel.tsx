@@ -1,7 +1,7 @@
 import { useEffect, useId, useRef, useState, type ReactNode } from 'react'
 import { ArrowLeft, ChevronDown, Flag, Move } from 'lucide-react'
 import { getValidMoves, getValidPasses, squareName, SHORT_KEY } from '@scriptonita/chess-football-engine'
-import type { MoveHistoryEntry, Side } from '@scriptonita/chess-football-engine'
+import type { BoardState, MoveHistoryEntry, Side } from '@scriptonita/chess-football-engine'
 import { useGameStore } from '../../store/use-game-store'
 import { useGameT, type GameTranslator } from '../../i18n'
 import { cn } from '../../lib/utils'
@@ -83,6 +83,11 @@ export function MatchPanel({
     const notice = useMatchNotice()
     const noticeView = notice ? describeMatchNotice(notice, t, userSide, rivalName) : null
     const selectedPieceId = useGameStore(s => s.selectedPieceId)
+    // After a goal, the open history has no entry yet: it says the kick-off instead.
+    const board = useGameStore(s => s.boardState)
+    const kickoffLabel = board && !board.moveHistory?.length && board.score.white + board.score.black > 0
+        ? describeKickoff(board, t, userSide, rivalName)
+        : undefined
     // The layout decides whether the card fits; it only needs to know there is one.
     const setRivalCard = gameLayout?.setRivalCard
     const hasRival = !!rival
@@ -225,7 +230,7 @@ export function MatchPanel({
                         data-testid="match-history-list"
                         className="absolute inset-0 z-20 overflow-y-auto rounded-md bg-bg-secondary border border-border-subtle p-2 shadow-xl focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent-green"
                     >
-                        <MoveHistory scrollable={false} />
+                        <MoveHistory scrollable={false} emptyLabel={kickoffLabel} />
                     </div>
                 )}
             </div>
@@ -289,9 +294,12 @@ function HistoryButton({ open, controls, userSide, rivalName, onClick, ref }: Hi
     const t = useGameT()
     const last = useGameStore(s => s.boardState?.moveHistory?.at(-1))
     // A goal starts the history again from the kick-off: the score says the match is
-    // under way, so this is not its start.
-    const scored = useGameStore(s => !!s.boardState && s.boardState.score.white + s.boardState.score.black > 0)
-    const label = last ? describeHistoryEntry(last, t, userSide, rivalName) : t(scored ? 'history.afterGoal' : 'history.start')
+    // under way, so this is not its start, and the kick-off says who scored and who
+    // kicks off (Story 8.8).
+    const board = useGameStore(s => s.boardState)
+    const label = last
+        ? describeHistoryEntry(last, t, userSide, rivalName)
+        : board && board.score.white + board.score.black > 0 ? describeKickoff(board, t, userSide, rivalName) : t('history.start')
     return (
         <button
             ref={ref}
@@ -378,6 +386,23 @@ const otherSide = (side: Side): Side => (side === 'white' ? 'black' : 'white')
  * «Pasaste a E4». An interception is told by the side that cut the pass; the
  * engine records it under the passer.
  */
+/**
+ * The kick-off after a goal, as the history says it while the new period has no
+ * entry yet: who scored, the score, who kicks off. The side that kicks off is the
+ * one that conceded (`resolveGoal`).
+ */
+export function describeKickoff(board: BoardState, t: GameTranslator, userSide: Side | null, rivalName?: string): string {
+    const serving = board.turn
+    const mine = userSide !== null && serving === userSide
+    const me = userSide ?? 'white'
+    const them = otherSide(me)
+    const name = userSide ? (rivalName?.trim() || t('scoreboard.rival')) : t(serving === 'white' ? 'teamWhite' : 'teamBlack')
+    return t(`history.kickoff.${mine ? 'mine' : 'rival'}`, {
+        name: `\u2068${name}\u2069`,
+        score: `${board.score[me]} \u2212 ${board.score[them]}`,
+    })
+}
+
 export function describeHistoryEntry(entry: MoveHistoryEntry, t: GameTranslator, userSide: Side | null, rivalName?: string): string {
     const actor = entry.type === 'interception' ? otherSide(entry.pieceSide) : entry.pieceSide
     const values = {

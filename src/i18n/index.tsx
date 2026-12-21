@@ -29,10 +29,11 @@ const STATIC_I18N_KEYS = [
   'hints.lastActionPoint',
   'hints.selectPiece',
   'hints.start',
-  'history.afterGoal',
   'history.empty',
   'history.goal',
   'history.interception',
+  'history.kickoff.mine',
+  'history.kickoff.rival',
   'history.move',
   'history.offside',
   'history.pass',
@@ -44,6 +45,8 @@ const STATIC_I18N_KEYS = [
   'move',
   'notice.interception.mine',
   'notice.interception.rival',
+  'notice.kickoff.mine',
+  'notice.kickoff.rival',
   'notice.kingMustPass.mine',
   'notice.kingMustPass.rival',
   'notice.kingReleased.mine',
@@ -101,9 +104,8 @@ const PIECE_I18N_KEYS: PieceI18nKey[] = [...Object.values(SHORT_KEY), ...Object.
 )
 
 /** `eventToast.*` — one key per toastable event (see `ToastEvent` in `event-toast.tsx`). */
-type EventToastI18nKey = `eventToast.${'goal' | 'tackle'}`
+type EventToastI18nKey = `eventToast.${'tackle'}`
 const EVENT_TOAST_I18N_KEYS: EventToastI18nKey[] = [
-  'eventToast.goal',
   'eventToast.tackle',
 ]
 
