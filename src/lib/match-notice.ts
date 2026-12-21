@@ -23,6 +23,20 @@ export interface MatchNotice {
 const at = (p: Position) => `${p.x},${p.y}`
 const goals = (b: BoardState) => (b.score?.white ?? 0) + (b.score?.black ?? 0)
 
+/** The first turn after a goal (`resolveGoal` starts the count again at 1). */
+export function isKickoffTurn(b: BoardState): boolean {
+    return goals(b) > 0 && (b.turnNumber ?? 1) === 1
+}
+
+/**
+ * The side that kicked off the current period, after a goal: the one that conceded.
+ * Turns alternate from the kick-off (turn 1), so it holds whatever has happened since,
+ * an End turn with no action included.
+ */
+export function kickoffSide(b: BoardState): Side {
+    return (b.turnNumber ?? 1) % 2 === 1 ? b.turn : (b.turn === 'white' ? 'black' : 'white')
+}
+
 /**
  * The notice a board change brings, if any (Story 8.7). Only the engine's own
  * outcomes are told, read from the boards before and after:
@@ -45,11 +59,11 @@ export function deriveMatchNotice(prev: BoardState | null | undefined, next: Boa
     if (!prev || prev === next) return null
 
     // A goal that does not end the match: the formation again, and who kicks off. Told
-    // even when the kicking side's first actions arrive with it (a duel's broadcast):
-    // the goal is said once, where the queen stands now.
-    if (goals(next) > goals(prev)) {
+    // while the kick-off turn lasts, even when the kicking side's first actions arrive
+    // with it (a duel's broadcast); later on, the kick-off is no longer news.
+    if (goals(next) > goals(prev) && isKickoffTurn(next)) {
         const queen = next.pieces.find(p => p.type === 'queen' && p.side === next.turn)
-        if (queen && next.ball.holderId === queen.id) return { kind: 'kickoff', side: next.turn, pieceType: 'queen', square: queen.pos }
+        if (queen) return { kind: 'kickoff', side: next.turn, pieceType: 'queen', square: queen.pos }
     }
 
     const fresh = newHistoryEntries(prev.moveHistory, next.moveHistory)

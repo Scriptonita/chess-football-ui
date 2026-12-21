@@ -280,18 +280,24 @@ New `game` keys: `notice.{interception,offside,kingMustPass,kingReleased}.{mine,
 Story 8.8 (RI-41): after a goal that does not end the match, the panel says who scored
 and who kicks off, and the history keeps it, with nothing to confirm.
 
-- `deriveMatchNotice` gives `kickoff` when the score goes up (`resolveGoal`'s
-  kick-off: the formation again, the side that conceded on its turn, its queen on the
-  ball): «Gol del rival. Sacas tú con tu dama en E6.» / «¡Gol tuyo! Saca Canterano con
-  su dama en E7.». It lasts like any notice; an echo of the kick-off board does not say
-  it again. A goal that ends the match gives none: the host shows the result.
-- While the new period has no entry, the folded history and the open list say
-  `describeKickoff(board, t, userSide, rivalName)`: «Gol del rival (0 − 1). Sacas tú.».
+- `deriveMatchNotice` gives `kickoff` when the score goes up and the board is in its
+  kick-off turn (`isKickoffTurn`: `resolveGoal` starts the turn count again at 1), also
+  when the kicking side's first actions arrive with it: «Gol del rival. Sacas tú con tu
+  dama en E6.» / «¡Gol tuyo! Saca Canterano.». It lasts like any notice; an echo of the
+  kick-off board does not say it again. A goal that ends the match gives none: the host
+  shows the result.
+- The open history starts the period with `describeKickoff(board, t, userSide,
+  rivalName)` as its first row (`MoveHistory` `periodLabel`), and the folded history
+  says it while the period has no entry: «Gol del rival (0 − 1). Sacas tú.». The side
+  that kicked off comes from the turn count (`kickoffSide`), so an End turn with no
+  action does not swap it.
+- `TurnStatus` says «Tu turno · Saque» (`turnStatus.yoursKickoff`) to the side that
+  kicks off, during its kick-off turn.
 - `EventToast` keeps the tackle only: the host's goal announcement says who scored.
 
-New `game` keys: `notice.kickoff.{mine,rival}` (`{name}`, `{square}`) and
-`history.kickoff.{mine,rival}` (`{name}`, `{score}`). Gone: `history.afterGoal` and
-`eventToast.goal`. `MoveHistory` takes `emptyLabel`.
+New `game` keys: `notice.kickoff.{mine,rival}` (`{name}`, `{square}`),
+`history.kickoff.{mine,rival}` (`{name}`, `{score}`) and `turnStatus.yoursKickoff`.
+Gone: `history.afterGoal` and `eventToast.goal`.
 
 ### Retired in 0.11.0
 

@@ -17,7 +17,7 @@ export { GameHints, GAME_HINT_IDS, type GameHintId } from './components/game/gam
 export { GameLayout, useGameLayout } from './components/game/game-layout'
 export { CompactScoreboard } from './components/game/compact-scoreboard'
 export { TurnStatus } from './components/game/turn-status'
-export { MatchPanel, describeHistoryEntry, type MatchPanelProps, type MatchPanelAction } from './components/game/match-panel'
+export { MatchPanel, describeHistoryEntry, describeKickoff, type MatchPanelProps, type MatchPanelAction } from './components/game/match-panel'
 export { RivalCard, RivalDialog, RivalInfoButton, botRivalView, type RivalView, type BotDifficulty } from './components/game/rival'
 export {
   computeGameLayout, boardSize, cellFor,
@@ -37,7 +37,7 @@ export {
 // received online, Story 12.4).
 export { useStatePlayer, type StatePlayer, type PlayStatesOptions } from './hooks/use-state-player'
 export { useMatchNotice, describeMatchNotice } from './hooks/use-match-notice'
-export { deriveMatchNotice, isNextAction, isTurnChange, type MatchNotice, type MatchNoticeKind } from './lib/match-notice'
+export { deriveMatchNotice, isKickoffTurn, isNextAction, isTurnChange, kickoffSide, type MatchNotice, type MatchNoticeKind } from './lib/match-notice'
 
 // ── UI primitives ─────────────────────────────────────────────────────────────
 export { Button, type ButtonProps } from './components/ui/button'

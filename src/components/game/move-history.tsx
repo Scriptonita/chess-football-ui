@@ -10,8 +10,11 @@ interface MoveHistoryProps {
     scrollable?: boolean
     /** Cap the number of entries displayed; useful in compact tablet panels. */
     limit?: number
-    /** What an empty history says instead of `history.empty` (the kick-off after a goal). */
-    emptyLabel?: string
+    /**
+     * The start of the period, shown as its first (oldest) row, and in place of
+     * `history.empty` while it has no entry: the kick-off after a goal.
+     */
+    periodLabel?: string
     className?: string
 }
 
@@ -19,7 +22,7 @@ interface MoveHistoryProps {
  * Move history list — chess-style notation grouped by turn.
  * Reads `boardState.moveHistory` and auto-scrolls to the latest entry.
  */
-export function MoveHistory({ scrollable = true, limit, emptyLabel, className }: MoveHistoryProps) {
+export function MoveHistory({ scrollable = true, limit, periodLabel, className }: MoveHistoryProps) {
     const t = useGameT()
     const boardState = useGameStore(s => s.boardState)
     const scrollRef = useRef<HTMLOListElement>(null)
@@ -43,7 +46,7 @@ export function MoveHistory({ scrollable = true, limit, emptyLabel, className }:
                     className,
                 )}
             >
-                {emptyLabel ?? t('history.empty')}
+                {periodLabel ?? t('history.empty')}
             </p>
         )
     }
@@ -79,6 +82,12 @@ export function MoveHistory({ scrollable = true, limit, emptyLabel, className }:
                     </li>
                 )
             })}
+            {/* The period's first row, oldest at the bottom: the kick-off after a goal. */}
+            {periodLabel && (
+                <li data-testid="history-period" className="font-inter text-[11px] text-fg-muted px-2 pt-1">
+                    {periodLabel}
+                </li>
+            )}
         </ol>
     )
 }

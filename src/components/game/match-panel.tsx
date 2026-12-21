@@ -7,6 +7,7 @@ import { useGameT, type GameTranslator } from '../../i18n'
 import { cn } from '../../lib/utils'
 import { isModalOpen } from '../../lib/use-dialog-a11y'
 import { newHistoryEntries } from '../../lib/history-diff'
+import { kickoffSide } from '../../lib/match-notice'
 import { passUsedReasonToExplain } from '../../lib/pass-used'
 import { Button } from '../ui/button'
 import { Football } from './football'
@@ -83,9 +84,9 @@ export function MatchPanel({
     const notice = useMatchNotice()
     const noticeView = notice ? describeMatchNotice(notice, t, userSide, rivalName) : null
     const selectedPieceId = useGameStore(s => s.selectedPieceId)
-    // After a goal, the open history has no entry yet: it says the kick-off instead.
+    // After a goal, the open history starts its period with the kick-off.
     const board = useGameStore(s => s.boardState)
-    const kickoffLabel = board && !board.moveHistory?.length && board.score.white + board.score.black > 0
+    const kickoffLabel = board && board.score.white + board.score.black > 0
         ? describeKickoff(board, t, userSide, rivalName)
         : undefined
     // The layout decides whether the card fits; it only needs to know there is one.
@@ -230,7 +231,7 @@ export function MatchPanel({
                         data-testid="match-history-list"
                         className="absolute inset-0 z-20 overflow-y-auto rounded-md bg-bg-secondary border border-border-subtle p-2 shadow-xl focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent-green"
                     >
-                        <MoveHistory scrollable={false} emptyLabel={kickoffLabel} />
+                        <MoveHistory scrollable={false} periodLabel={kickoffLabel} />
                     </div>
                 )}
             </div>
@@ -382,17 +383,12 @@ function ModeGroup({ isMyTurn }: { isMyTurn: boolean }) {
 const otherSide = (side: Side): Side => (side === 'white' ? 'black' : 'white')
 
 /**
- * One history entry as a sentence that says who did it: «Rookie interceptó en E6»,
- * «Pasaste a E4». An interception is told by the side that cut the pass; the
- * engine records it under the passer.
- */
-/**
- * The kick-off after a goal, as the history says it while the new period has no
- * entry yet: who scored, the score, who kicks off. The side that kicks off is the
- * one that conceded (`resolveGoal`).
+ * The kick-off after a goal, as the history keeps it at the start of the period: who
+ * scored, the score, who kicked off. The side that kicks off is the one that conceded
+ * (`resolveGoal`), found from the turn count (`kickoffSide`), not from whose turn it is.
  */
 export function describeKickoff(board: BoardState, t: GameTranslator, userSide: Side | null, rivalName?: string): string {
-    const serving = board.turn
+    const serving = kickoffSide(board)
     const mine = userSide !== null && serving === userSide
     const me = userSide ?? 'white'
     const them = otherSide(me)
@@ -403,6 +399,11 @@ export function describeKickoff(board: BoardState, t: GameTranslator, userSide: 
     })
 }
 
+/**
+ * One history entry as a sentence that says who did it: «Rookie interceptó en E6»,
+ * «Pasaste a E4». An interception is told by the side that cut the pass; the
+ * engine records it under the passer.
+ */
 export function describeHistoryEntry(entry: MoveHistoryEntry, t: GameTranslator, userSide: Side | null, rivalName?: string): string {
     const actor = entry.type === 'interception' ? otherSide(entry.pieceSide) : entry.pieceSide
     const values = {

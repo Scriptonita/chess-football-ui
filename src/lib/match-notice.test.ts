@@ -1,7 +1,7 @@
 import { describe, it, expect } from 'vitest'
 import { applyEndTurn, applyMove, applyPass, getValidPasses, resolveGoal, type BoardState } from '@scriptonita/chess-football-engine'
 import { getInitialBoardState } from '../store/use-game-store'
-import { deriveMatchNotice, isNextAction } from './match-notice'
+import { deriveMatchNotice, isNextAction, kickoffSide } from './match-notice'
 
 const start = () => getInitialBoardState('white')
 const piece = (b: BoardState, id: string) => b.pieces.find(p => p.id === id)!
@@ -144,6 +144,30 @@ describe('deriveMatchNotice — the kick-off after a goal (Story 8.8)', () => {
         const queen = kickoff.pieces.find(p => p.type === 'queen' && p.side === 'black')!
         const on = applyMove(kickoff, queen.id, { x: queen.pos.x + 1, y: queen.pos.y }).boardState
         expect(deriveMatchNotice(impact, on)).toMatchObject({ kind: 'kickoff', side: 'black', square: { x: queen.pos.x + 1, y: queen.pos.y } })
+    })
+
+    it('is told when the queen has already passed in the same batch, and not once the kick-off turn is over', () => {
+        const impact = shot('white')
+        const kickoff = resolveGoal(impact, 3)!.boardState
+        const queen = kickoff.pieces.find(p => p.type === 'queen' && p.side === 'black')!
+        const to = getValidPasses(queen, kickoff).find(p => !kickoff.pieces.some(q => q.pos.x === p.x && q.pos.y === p.y) && p.y > 5)!
+        const passed = applyPass(kickoff, to).boardState
+        expect(passed.ball.holderId).toBeNull()
+        expect(deriveMatchNotice(impact, passed)?.kind).toBe('kickoff')
+        // Black ends its kick-off turn: by then the kick-off is no longer news.
+        const over = applyEndTurn(kickoff)
+        expect(deriveMatchNotice(impact, over)).toBeNull()
+    })
+
+    it('finds the side that kicked off from the turn count, whatever has happened since', () => {
+        const kickoff = resolveGoal(shot('white'), 3)!.boardState
+        expect(kickoffSide(kickoff)).toBe('black')
+        // An End turn with no action: the turn moves on, the kick-off stays black's.
+        const empty = applyEndTurn(kickoff)
+        expect(empty.turn).toBe('white')
+        expect(empty.moveHistory).toEqual([])
+        expect(kickoffSide(empty)).toBe('black')
+        expect(kickoffSide(applyEndTurn(empty))).toBe('black')
     })
 
     it('is not told for a goal that ends the match, a match that starts, or a rematch', () => {

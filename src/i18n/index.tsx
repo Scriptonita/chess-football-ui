@@ -95,6 +95,7 @@ const STATIC_I18N_KEYS = [
   'teamWhite',
   'turnStatus.rival',
   'turnStatus.yours',
+  'turnStatus.yoursKickoff',
 ] as const
 
 /** `pieces.*` — one key per short and long piece label the engine exposes (move-history, selected-piece-detail). */

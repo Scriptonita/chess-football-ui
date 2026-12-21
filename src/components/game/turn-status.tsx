@@ -1,6 +1,7 @@
 import { Crown, Zap } from 'lucide-react'
 import { useGameStore, DEFAULT_MAX_AP } from '../../store/use-game-store'
 import { cn } from '../../lib/utils'
+import { isKickoffTurn } from '../../lib/match-notice'
 import { useGameT } from '../../i18n'
 
 interface TurnStatusProps {
@@ -34,8 +35,9 @@ export function TurnStatus({ isMyTurn, waitingLabel, error, kingMustRelease = fa
     const failed = !isMyTurn && !!error
     // An error is what the row must show: a notice waits behind it.
     const shown = failed ? null : notice
+    // The kick-off after a goal is its own moment: «Tu turno · Saque» (Story 8.8).
     const label = isMyTurn
-        ? t('turnStatus.yours', { n: turnNumber })
+        ? (isKickoffTurn(boardState) ? t('turnStatus.yoursKickoff') : t('turnStatus.yours', { n: turnNumber }))
         : failed ? error : waitingLabel ?? t('turnStatus.rival', { n: turnNumber })
 
     return (

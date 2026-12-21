@@ -1,5 +1,5 @@
 import { describe, it, expect, beforeEach, vi } from 'vitest'
-import { render, screen, fireEvent, within, act } from '@testing-library/react'
+import { render, screen, fireEvent, within, act, cleanup } from '@testing-library/react'
 import { applyEndTurn, applyMove, applyPass, resolveGoal, type BoardState, type MoveHistoryEntry } from '@scriptonita/chess-football-engine'
 import { MatchPanel, describeHistoryEntry } from './match-panel'
 import { TurnStatus } from './turn-status'
@@ -211,6 +211,40 @@ describe('MatchPanel — the kick-off after a goal', () => {
             expect(screen.queryByRole('alertdialog')).toBeNull()
         })
     }
+
+    it('keeps the kick-off at the start of the period in the history, right after an empty End turn too', () => {
+        const kickoff = resolveGoal(shot('white'), 3)!.boardState
+        useGameStore.setState({ boardState: kickoff, authority: 'local' })
+        renderPanel({ isMyTurn: false })
+        // Black ends its kick-off turn with no action: still white's goal, black's kick-off.
+        act(() => useGameStore.getState().setBoardState(applyEndTurn(kickoff)))
+        expect(screen.getByTestId('match-history-button')).toHaveTextContent('history.kickoff.rival(\u2068Rookie\u2069|1 \u2212 0)')
+        // White acts: the open list keeps the kick-off as the period's first row.
+        act(() => useGameStore.getState().movePiece('white_knight_2_4', { x: 1, y: 6 }))
+        fireEvent.click(screen.getByTestId('match-history-button'))
+        const list = screen.getByTestId('match-history-list')
+        expect(within(list).getByTestId('history-period')).toHaveTextContent('history.kickoff.rival(\u2068Rookie\u2069|1 \u2212 0)')
+        expect(list.querySelectorAll('ol > li')).toHaveLength(2)
+    })
+
+    it('says «your turn · kick-off» to the side that kicks off, and the turn number afterwards', () => {
+        const kickoff = resolveGoal(shot('white'), 3)!.boardState
+        useGameStore.setState({ boardState: kickoff, authority: 'local' })
+        renderPanel({ userSide: 'black', isMyTurn: true })
+        expect(screen.getByTestId('turn-status')).toHaveTextContent('turnStatus.yoursKickoff')
+        cleanup()
+        useGameStore.setState({ boardState: getInitialBoardState('white'), authority: 'local' })
+        renderPanel()
+        expect(screen.getByTestId('turn-status')).toHaveTextContent('turnStatus.yours(1)')
+    })
+
+    it('shows the plain empty history at the start of a match', () => {
+        useGameStore.setState({ boardState: getInitialBoardState('white'), authority: 'local' })
+        renderPanel()
+        fireEvent.click(screen.getByTestId('match-history-button'))
+        expect(screen.getByTestId('match-history-list')).toHaveTextContent('history.empty')
+        expect(screen.queryByTestId('history-period')).toBeNull()
+    })
 
     it('says no kick-off for a goal that ends the match (an objective of one goal)', () => {
         const impact = shot('white')
