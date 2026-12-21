@@ -199,6 +199,16 @@ describe('MatchPanel — the kick-off after a goal', () => {
         expect(screen.queryByTestId('history-period')).toBeNull()
     })
 
+    // The control: the same goal one short of the target is a kick-off, told in both.
+    it('tells the kick-off on the board after a goal that does not decide the match', () => {
+        const kickoff = resolveGoal({ ...shot('white'), score: { white: 1, black: 1 }, turnNumber: 1 }, 3)!
+        expect(kickoff.status).toBe('kickoff')
+        useGameStore.setState({ boardState: kickoff.boardState, authority: 'local' })
+        renderPanel({ userSide: 'black', isMyTurn: kickoff.boardState.turn === 'black' })
+        expect(screen.getByTestId('turn-status')).toHaveTextContent('turnStatus.yoursKickoff')
+        expect(screen.getByTestId('match-history-button')).toHaveTextContent(/history\.kickoff/)
+    })
+
     for (const [scorer, userSide, who, score] of [
         ['white', 'white', 'rival', '1 \u2212 0'],
         ['white', 'black', 'mine', '0 \u2212 1'],
