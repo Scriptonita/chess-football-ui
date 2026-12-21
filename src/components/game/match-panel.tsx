@@ -1,4 +1,5 @@
 import { useEffect, useId, useRef, useState, type ReactNode } from 'react'
+import { createPortal } from 'react-dom'
 import { ArrowLeft, ChevronDown, Flag, Move } from 'lucide-react'
 import { getValidMoves, getValidPasses, squareName, SHORT_KEY } from '@scriptonita/chess-football-engine'
 import type { BoardState, MoveHistoryEntry, Side } from '@scriptonita/chess-football-engine'
@@ -10,6 +11,7 @@ import { newHistoryEntries } from '../../lib/history-diff'
 import { kickoffSide } from '../../lib/match-notice'
 import { passUsedReasonToExplain } from '../../lib/pass-used'
 import { Button } from '../ui/button'
+import { ConfirmDialog } from '../ui/confirm-dialog'
 import { Football } from './football'
 import { useGameLayout, useIsomorphicLayoutEffect } from './game-layout'
 import { KeyboardShortcutsButton } from './keyboard-shortcuts'
@@ -40,7 +42,10 @@ export interface MatchPanelProps {
      */
     turnError?: string | null
     kingMustRelease?: boolean
-    /** The host confirms first when action points would be lost. */
+    /**
+     * Ends the turn now. With action points left the panel asks first (Story 8.9),
+     * with keeping on as the default; at none, the turn has already changed.
+     */
     onEndTurn: () => void
     /** Off turn, takes End turn's place, e.g. retrying a bot turn that failed. */
     offTurnAction?: MatchPanelAction | null
@@ -101,12 +106,18 @@ export function MatchPanel({
     const historyId = `${useId()}-history`
     const offTurn = !isMyTurn && !!offTurnAction
     const endTurnInert = !isMyTurn && !offTurnAction
+    // Ending with action points left loses them: asked, with keeping on first.
+    const [confirmingEnd, setConfirmingEnd] = useState(false)
+    const endTurnRef = useRef<HTMLButtonElement>(null)
+    const pointsLeft = board?.actionPoints ?? 0
 
     // A new turn closes the history: what it covers (End turn, a retry) changed.
     const [turnSeen, setTurnSeen] = useState(isMyTurn)
     if (turnSeen !== isMyTurn) {
         setTurnSeen(isMyTurn)
         setHistoryOpen(false)
+        // The question was about a turn that is no longer the player's.
+        setConfirmingEnd(false)
     }
 
     useEffect(() => {
@@ -205,12 +216,14 @@ export function MatchPanel({
                             instead of dropping it to the page when the turn passes. Off
                             turn it stays, inert: the turn row says whose turn it is. */}
                         <Button
+                            ref={endTurnRef}
                             data-testid="end-turn"
                             variant={offTurn ? 'secondary' : 'primary'}
                             className={cn('w-full h-12 gap-2', !offTurn && 'tracking-[1.5px]', endTurnInert && 'opacity-40 cursor-default')}
                             aria-disabled={endTurnInert || undefined}
                             onClick={() => {
                                 if (offTurn) offTurnAction.onClick()
+                                else if (isMyTurn && pointsLeft > 0) setConfirmingEnd(true)
                                 else if (isMyTurn) onEndTurn()
                             }}
                         >
@@ -243,6 +256,22 @@ export function MatchPanel({
         <div className="flex flex-col gap-3 min-w-0">
             {showCard && <RivalCard rival={rival} />}
             {panel}
+            {/* On the page itself: an ancestor's transform would clip a fixed overlay
+                to the panel. Escape keeps playing and gives End turn the focus back. */}
+            {confirmingEnd && typeof document !== 'undefined' && createPortal(
+                <ConfirmDialog
+                    open
+                    safeDefault
+                    returnFocus={endTurnRef}
+                    title={t('endTurnDialog.title')}
+                    description={t(pointsLeft === 1 ? 'endTurnDialog.remaining.one' : 'endTurnDialog.remaining.other', { n: pointsLeft })}
+                    cancelLabel={t('endTurnDialog.keepPlaying')}
+                    confirmLabel={t('endTurnDialog.confirm')}
+                    onCancel={() => setConfirmingEnd(false)}
+                    onConfirm={() => { setConfirmingEnd(false); onEndTurn() }}
+                />,
+                document.body,
+            )}
         </div>
     )
 }

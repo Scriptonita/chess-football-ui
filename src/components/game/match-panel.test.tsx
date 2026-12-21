@@ -414,10 +414,96 @@ describe('MatchPanel — actions', () => {
         expect(onSkip).toHaveBeenCalledOnce()
     })
 
-    it('ends the turn on the player\'s turn', () => {
+    it('ends the turn on the player\'s turn, once asked with action points left', () => {
         const { onEndTurn } = renderPanel()
         fireEvent.click(screen.getByRole('button', { name: 'endTurn' }))
+        fireEvent.click(screen.getByRole('button', { name: 'endTurnDialog.confirm' }))
         expect(onEndTurn).toHaveBeenCalledOnce()
+        expect(screen.queryByRole('dialog')).toBeNull()
+    })
+})
+
+// Story 8.9 (RI-42, UX-DR-I11): ending with action points left loses them.
+describe('MatchPanel · ending the turn with action points left', () => {
+    const withPoints = (actionPoints: number) => useGameStore.setState(s => ({ boardState: { ...s.boardState!, actionPoints } }))
+    const indicators = () => screen.getAllByLabelText(/^actionPointsAriaLabel/)
+
+    it('says how many are left, with keeping on first, focused and primary', () => {
+        const { onEndTurn } = renderPanel()
+        fireEvent.click(screen.getByTestId('end-turn'))
+        const dialog = screen.getByRole('dialog', { name: 'endTurnDialog.title' })
+        expect(dialog).toHaveAccessibleDescription('endTurnDialog.remaining.other(5)')
+        const keep = within(dialog).getByRole('button', { name: 'endTurnDialog.keepPlaying' })
+        expect(keep).toHaveFocus()
+        expect(within(dialog).getAllByRole('button')[0]).toBe(keep)
+        // The safe answer carries the primary look, ending the secondary one.
+        expect(keep).toHaveClass('bg-accent-green-dark')
+        expect(within(dialog).getByRole('button', { name: 'endTurnDialog.confirm' })).not.toHaveClass('bg-accent-green-dark')
+        expect(onEndTurn).not.toHaveBeenCalled()
+    })
+
+    it('says one point in the singular', () => {
+        withPoints(1)
+        renderPanel()
+        fireEvent.click(screen.getByTestId('end-turn'))
+        expect(screen.getByRole('dialog')).toHaveAccessibleDescription('endTurnDialog.remaining.one(1)')
+    })
+
+    it('Escape keeps playing: nothing ends, the selection stays and End turn gets the focus back', () => {
+        useGameStore.setState({ selectedPieceId: 'white_queen_4_5' })
+        const { onEndTurn } = renderPanel()
+        // A click does not focus a button in Safari: the focus comes back by reference.
+        ;(document.activeElement as HTMLElement | null)?.blur()
+        fireEvent.click(screen.getByTestId('end-turn'))
+        fireEvent.keyDown(document, { key: 'Escape' })
+        expect(screen.queryByRole('dialog')).toBeNull()
+        expect(onEndTurn).not.toHaveBeenCalled()
+        expect(screen.getByTestId('end-turn')).toHaveFocus()
+        expect(useGameStore.getState().selectedPieceId).toBe('white_queen_4_5')
+        expect(useGameStore.getState().boardState!.actionPoints).toBe(5)
+    })
+
+    it('«keep playing» closes it too, and End turn gets the focus back', () => {
+        const { onEndTurn } = renderPanel()
+        fireEvent.click(screen.getByTestId('end-turn'))
+        fireEvent.click(screen.getByRole('button', { name: 'endTurnDialog.keepPlaying' }))
+        expect(screen.queryByRole('dialog')).toBeNull()
+        expect(onEndTurn).not.toHaveBeenCalled()
+        expect(screen.getByTestId('end-turn')).toHaveFocus()
+    })
+
+    it('with no points left there is nothing to lose: no question', () => {
+        withPoints(0)
+        const { onEndTurn } = renderPanel()
+        fireEvent.click(screen.getByTestId('end-turn'))
+        expect(screen.queryByRole('dialog')).toBeNull()
+        expect(onEndTurn).toHaveBeenCalledOnce()
+    })
+
+    it('a turn that is no longer the player\'s closes the question', () => {
+        const onEndTurn = vi.fn()
+        const panel = (isMyTurn: boolean) => (
+            <GameI18nProvider t={t}>
+                <MatchPanel back={{ label: 'Menú', onClick: () => {} }} isMyTurn={isMyTurn} onEndTurn={onEndTurn} userSide="white" />
+            </GameI18nProvider>
+        )
+        const { rerender } = render(panel(true))
+        fireEvent.click(screen.getByTestId('end-turn'))
+        expect(screen.getByRole('dialog')).toBeInTheDocument()
+        rerender(panel(false))
+        expect(screen.queryByRole('dialog')).toBeNull()
+        rerender(panel(true))
+        expect(screen.queryByRole('dialog')).toBeNull()
+        expect(onEndTurn).not.toHaveBeenCalled()
+    })
+
+    it.each([1, 5])('at %i action points the indicator shows once, with the question open too', (n) => {
+        withPoints(n)
+        renderPanel()
+        expect(indicators()).toHaveLength(1)
+        expect(indicators()[0]).toHaveAccessibleName(`actionPointsAriaLabel(${n}|5)`)
+        fireEvent.click(screen.getByTestId('end-turn'))
+        expect(indicators()).toHaveLength(1)
     })
 })
 

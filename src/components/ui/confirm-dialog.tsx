@@ -1,4 +1,4 @@
-import { useId } from 'react'
+import { useId, type RefObject } from 'react'
 import { cn } from '../../lib/utils'
 import { useDialogA11y } from '../../lib/use-dialog-a11y'
 import { Button } from './button'
@@ -11,15 +11,23 @@ interface ConfirmDialogProps {
   cancelLabel: string
   onConfirm: () => void
   onCancel: () => void
+  /**
+   * Cancelling is the default: the cancel button is the primary one (it already
+   * takes the focus on open, being first). For questions where going on loses
+   * something, like ending a turn with action points left.
+   */
+  safeDefault?: boolean
+  /** What gets the focus back on closing, when it is not what had it on opening. */
+  returnFocus?: RefObject<HTMLElement | null>
 }
 
-export function ConfirmDialog({ open, title, description, confirmLabel, cancelLabel, onConfirm, onCancel }: ConfirmDialogProps) {
+export function ConfirmDialog({ open, title, description, confirmLabel, cancelLabel, onConfirm, onCancel, safeDefault = false, returnFocus }: ConfirmDialogProps) {
   const baseId = useId()
   const titleId = `${baseId}-title`
   const descId = `${baseId}-desc`
   // Escape and the backdrop resolve to the same outcome as the cancel button:
   // the dialog is a question, and dismissing it is answering "no".
-  const panelRef = useDialogA11y({ open, onClose: onCancel })
+  const panelRef = useDialogA11y({ open, onClose: onCancel, returnFocus })
 
   if (!open) return null
   return (
@@ -43,8 +51,8 @@ export function ConfirmDialog({ open, title, description, confirmLabel, cancelLa
         <h2 id={titleId} className="font-anton text-lg text-fg-primary uppercase tracking-wide">{title}</h2>
         {description && <p id={descId} className="font-inter text-sm text-fg-secondary">{description}</p>}
         <div className="flex gap-2 pt-1">
-          <Button variant="secondary" className="flex-1" onClick={onCancel}>{cancelLabel}</Button>
-          <Button variant="primary" className="flex-1" onClick={onConfirm}>{confirmLabel}</Button>
+          <Button variant={safeDefault ? 'primary' : 'secondary'} className="flex-1" onClick={onCancel}>{cancelLabel}</Button>
+          <Button variant={safeDefault ? 'secondary' : 'primary'} className="flex-1" onClick={onConfirm}>{confirmLabel}</Button>
         </div>
       </div>
     </div>

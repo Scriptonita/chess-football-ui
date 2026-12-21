@@ -140,7 +140,7 @@ New `game` keys: `scoreboard.you`, `scoreboard.rival`, `scoreboard.firstTo` (`{g
 - End turn is one button whatever it offers: off turn it is `aria-disabled` (still
   focusable, so pressing it by keyboard does not drop the focus to the page), or it
   becomes `offTurnAction` (the web's «Reintentar» when the bot's turn failed: retry in
-  the same place). `onEndTurn` is the host's: it confirms when AP would be lost.
+  the same place). `onEndTurn` ends the turn now: the panel asks first (see below).
 - `turnError` says, off turn, what went wrong (a bot turn the service failed) in the
   turn row, in the danger colour (`data-tone="danger"`).
 - Each rival action that reaches the board from outside (`lastChangeOrigin:
@@ -299,14 +299,36 @@ New `game` keys: `notice.kickoff.{mine,rival}` (`{name}`, `{square}`),
 `history.kickoff.{mine,rival}` (`{name}`, `{score}`) and `turnStatus.yoursKickoff`.
 Gone: `history.afterGoal` and `eventToast.goal`.
 
+### Ending the turn with points left (0.11.0)
+
+Story 8.9 (RI-42, UX-DR-I11). With action points left, End turn opens a
+`ConfirmDialog` from the panel, in a portal on `document.body`:
+
+- it says how many are lost: `endTurnDialog.remaining.one` for one point,
+  `endTurnDialog.remaining.other` (`{n}`) for more;
+- «keep playing» (`endTurnDialog.keepPlaying`) comes first, takes the focus and is the
+  primary button (`safeDefault`); `endTurnDialog.confirm` ends the turn and calls
+  `onEndTurn`;
+- Escape, a press outside or «keep playing» close it with nothing changed, and the
+  focus goes back to End turn (`returnFocus`, also when a click did not focus it);
+- a new turn closes it.
+
+With no points left the turn has already passed on its own: no question. The hosts no
+longer confirm themselves; the panel asks at one point too, which the hosts' «2 or
+more» rule let go silently.
+
+`ConfirmDialog` gains `safeDefault` (the cancel button is the primary one) and
+`returnFocus`. New `game` keys: `endTurnDialog.{title,keepPlaying,confirm}` and
+`endTurnDialog.remaining.{one,other}`.
+
 ### Retired in 0.11.0
 
 `Scoreboard`, `MiniScoreboard`, `PlayerIdentity`, `TurnBanner`, `ActionPoints`,
 `GameControls` and `MobileHistory` are gone: `CompactScoreboard`, `TurnStatus` and
 `MatchPanel` replace them (Stories 8.1 and 8.2), and no client used them any more. The
 `game` keys only they read leave `GAME_I18N_KEYS`: `endTurnConfirm`,
-`endTurnConfirmDescription`, `endTurnConfirmYes`, `endTurnKeepPlaying` (the hosts confirm
-End turn themselves), `history.close`, `scoreAriaLabel`, `waitingRival` and `yourTurn`.
+`endTurnConfirmDescription`, `endTurnConfirmYes`, `endTurnKeepPlaying` (the panel asks
+with its own `endTurnDialog.*` keys), `history.close`, `scoreAriaLabel`, `waitingRival` and `yourTurn`.
 
 ## Store: authority and the local move event
 

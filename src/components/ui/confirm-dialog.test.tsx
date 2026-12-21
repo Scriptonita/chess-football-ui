@@ -64,4 +64,27 @@ describe('ConfirmDialog', () => {
 
     opener.remove()
   })
+
+  it('with safeDefault, cancelling is the primary answer', () => {
+    render(<ConfirmDialog {...props} safeDefault onConfirm={vi.fn()} onCancel={vi.fn()} />)
+    expect(screen.getByRole('button', { name: 'Keep playing' })).toHaveClass('bg-accent-green-dark')
+    expect(screen.getByRole('button', { name: 'End turn' })).not.toHaveClass('bg-accent-green-dark')
+  })
+
+  it('without it, confirming is', () => {
+    render(<ConfirmDialog {...props} onConfirm={vi.fn()} onCancel={vi.fn()} />)
+    expect(screen.getByRole('button', { name: 'End turn' })).toHaveClass('bg-accent-green-dark')
+  })
+
+  it('gives the focus back to returnFocus when asked, not to what had it', () => {
+    const opener = document.createElement('button')
+    const target = document.createElement('button')
+    document.body.append(opener, target)
+    opener.focus()
+    const ref = { current: target }
+    const { rerender } = render(<ConfirmDialog {...props} returnFocus={ref} onConfirm={vi.fn()} onCancel={vi.fn()} />)
+    rerender(<ConfirmDialog {...props} open={false} returnFocus={ref} onConfirm={vi.fn()} onCancel={vi.fn()} />)
+    expect(target).toHaveFocus()
+    opener.remove(); target.remove()
+  })
 })
