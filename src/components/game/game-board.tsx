@@ -554,6 +554,9 @@ export default function GameBoard({ userSide, showCoordinates = false, keyboardN
                         role="gridcell"
                         aria-label={squareLabel(x, y, pieceAt, isValidMove, isValidPass)}
                         aria-selected={!!pieceAt && pieceAt.id === selectedPieceId}
+                        // What the player can act on here, for an overlay to keep clear of
+                        // (the first-match hint, Story 8.11): their pieces and the destinations.
+                        data-playable={isValidMove || isValidPass ? 'target' : userSide !== null && pieceAt?.side === userSide ? 'piece' : undefined}
                         onClick={() => handleSquareClick(x, y, Date.now() - lastTouchAtRef.current < TOUCH_CLICK_WINDOW_MS)}
                         onMouseEnter={() => { if (isValidPass) setHoveredPassAt({ x, y }) }}
                         onMouseLeave={() => setHoveredPassAt(null)}
@@ -607,7 +610,9 @@ export default function GameBoard({ userSide, showCoordinates = false, keyboardN
                             <div
                                 data-testid="hint-marker"
                                 aria-hidden="true"
-                                className="absolute inset-0.5 rounded-full ring-[3px] ring-accent-green motion-safe:animate-pulse pointer-events-none z-20"
+                                // White with a dark halo: it reads on every pitch green, and is not the
+                                // green selection ring nor the square keyboard cursor.
+                                className="absolute inset-0.5 rounded-full ring-[3px] ring-white shadow-[0_0_0_6px_rgb(0_0_0/0.45)] motion-safe:animate-pulse pointer-events-none z-20"
                             />
                         )}
 

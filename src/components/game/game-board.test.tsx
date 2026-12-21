@@ -701,6 +701,12 @@ describe('GameBoard — icon buttons meet the 44px target', () => {
 // Story 8.11 (RI-44): the first-match hint points at the piece with the ball by its
 // square, and selecting it shows the engine's own destinations; the mark blocks nothing.
 describe('GameBoard — the square a hint points at', () => {
+  afterEach(async () => {
+    // Back to the engine's own answers, the module mock's default.
+    const actual = await vi.importActual<typeof import('@scriptonita/chess-football-engine')>('@scriptonita/chess-football-engine')
+    vi.mocked(getValidMoves).mockImplementation(actual.getValidMoves)
+    vi.mocked(getValidPasses).mockImplementation(actual.getValidPasses)
+  })
   it('marks the holder\'s square; a click goes through to the queen and shows her real moves', async () => {
     const { GameHints } = await import('./game-hints')
     const actual = await vi.importActual<typeof import('@scriptonita/chess-football-engine')>('@scriptonita/chess-football-engine')

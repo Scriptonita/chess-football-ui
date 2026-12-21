@@ -438,8 +438,19 @@ Since 0.11.0 (Story 8.11):
   (`{piece}`, `{square}`), and the board marks that square (`hint-marker`), because the
   ball covers the piece's symbol. The mark takes no click. `GameHints` sets it through
   the store (`hintAt`, `setHintAt`) and clears it when the hint moves on or unmounts.
-- `actionPoints` comes after the first action of a turn: an action costs one point, and
-  `{count}` are left.
+- `actionPoints` comes after the first action of a turn, while nothing is selected (a
+  selection's own hint goes first): an action costs one point, and `{count}` are left.
+- `start` (the objective) only shows while the player has no ball to be pointed at:
+  `ballHolder` already says it.
+- `placement="auto"`: the hint takes the board's top or bottom edge, whichever covers fewer
+  of the player's playable squares (`data-playable` on the cells: `piece` or `target`,
+  a destination counting double). Where both edges hold one, the box lets taps through to
+  the board (only the close button takes them) and turns translucent. The host then
+  positions only the sides (`absolute inset-x-2`). It is measured again on every board,
+  selection, text or resize.
+- The live region is rendered one pass before its first words, so they are announced.
+- The board's mark is white with a dark halo: it reads on every pitch green and is not
+  the selection ring. Mount one `GameHints` per board: it owns `hintAt`.
 - New keys: `hints.ballHolder`, `hints.actionPoints`. A `seen` list from an earlier version
   still works: the new hints are simply not in it yet.
 
