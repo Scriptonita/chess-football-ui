@@ -30,6 +30,8 @@ const STATIC_I18N_KEYS = [
   'endTurnDialog.remaining.one',
   'endTurnDialog.remaining.other',
   'endTurnDialog.title',
+  'hints.actionPoints',
+  'hints.ballHolder',
   'hints.dismiss',
   'hints.hasBall',
   'hints.lastActionPoint',

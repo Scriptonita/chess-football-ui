@@ -697,3 +697,44 @@ describe('GameBoard — icon buttons meet the 44px target', () => {
     expect(btn.className).toContain('h-11')
   })
 })
+
+// Story 8.11 (RI-44): the first-match hint points at the piece with the ball by its
+// square, and selecting it shows the engine's own destinations; the mark blocks nothing.
+describe('GameBoard — the square a hint points at', () => {
+  it('marks the holder\'s square; a click goes through to the queen and shows her real moves', async () => {
+    const { GameHints } = await import('./game-hints')
+    const actual = await vi.importActual<typeof import('@scriptonita/chess-football-engine')>('@scriptonita/chess-football-engine')
+    const realMoves = actual.getValidMoves
+    // Earlier tests in this file pin the engine's answers: the real ones here.
+    vi.mocked(getValidMoves).mockImplementation(actual.getValidMoves)
+    vi.mocked(getValidPasses).mockImplementation(actual.getValidPasses)
+    const board = getInitialBoardState('white')
+    useGameStore.setState({ boardState: board, hintAt: null })
+    render(withI18n(<><GameBoard userSide="white" toolbar={false} /><GameHints userSide="white" seen={[]} onSeen={() => {}} /></>))
+    const markers = screen.getAllByTestId('hint-marker')
+    expect(markers).toHaveLength(1)
+    expect(markers[0]).toHaveAttribute('aria-hidden', 'true')
+    expect(markers[0].className).toContain('pointer-events-none')
+    const cell = markers[0].closest('[role="gridcell"]')!
+    expect(cell.getAttribute('aria-label')).toContain('square=E6')
+    const queen = board.pieces.find(p => p.id === board.ball.holderId)!
+    fireEvent.click(document.querySelector(`[data-piece-id="${queen.id}"]`)!.firstElementChild!)
+    expect(useGameStore.getState().selectedPieceId).toBe(queen.id)
+    // The engine's destinations from the opening position, every one marked.
+    const expected = realMoves(queen, board)
+    expect(expected.length).toBeGreaterThan(0)
+    for (const m of expected) {
+      const square = String.fromCharCode(65 + m.x) + (m.y + 1)
+      const target = screen.getAllByRole('gridcell').find(c => c.getAttribute('aria-label')?.includes(`square=${square})`) || c.getAttribute('aria-label')?.includes(`square=${square},`))!
+      expect(target.getAttribute('aria-label')).toMatch(/square\.(moveTarget|moveOrPassTarget)/)
+    }
+    // Selected, the hint moves on and the square is no longer marked.
+    expect(screen.queryByTestId('hint-marker')).toBeNull()
+  })
+
+  it('draws no mark without a hint', () => {
+    useGameStore.setState({ boardState: getInitialBoardState('white'), hintAt: null })
+    render(withI18n(<GameBoard userSide="white" toolbar={false} />))
+    expect(screen.queryByTestId('hint-marker')).toBeNull()
+  })
+})

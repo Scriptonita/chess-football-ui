@@ -101,6 +101,7 @@ export default function GameBoard({ userSide, showCoordinates = false, keyboardN
         passBall,
         passUsedNudge,
         nudgePassUsed,
+        hintAt,
     } = useGameStore(
         useShallow(s => ({
             boardState: s.boardState,
@@ -110,6 +111,7 @@ export default function GameBoard({ userSide, showCoordinates = false, keyboardN
             setInteractionMode: s.setInteractionMode,
             movePiece: s.movePiece,
             passBall: s.passBall,
+            hintAt: s.hintAt,
             passUsedNudge: s.passUsedNudge,
             nudgePassUsed: s.nudgePassUsed,
         })),
@@ -596,6 +598,17 @@ export default function GameBoard({ userSide, showCoordinates = false, keyboardN
 
                         {isCursor && (
                             <div className="absolute inset-0 ring-2 ring-inset ring-white pointer-events-none z-20" aria-hidden="true" />
+                        )}
+
+                        {/* The square a first-match hint names (Story 8.11): the ball covers
+                            the piece's symbol, so the square itself is pointed at. Drawn over
+                            the piece, it takes no click: the piece stays playable. */}
+                        {hintAt?.x === x && hintAt?.y === y && (
+                            <div
+                                data-testid="hint-marker"
+                                aria-hidden="true"
+                                className="absolute inset-0.5 rounded-full ring-[3px] ring-accent-green motion-safe:animate-pulse pointer-events-none z-20"
+                            />
                         )}
 
                         {isDisambiguateTarget && choiceOpen && selectedPieceId && (

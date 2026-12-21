@@ -427,9 +427,21 @@ published and already removes other exports (AD-12: a 0.x minor may break).
 ## First-match hints
 
 `<GameHints userSide seen onSeen />` shows one dismissible sentence the first time each
-situation happens (`GAME_HINT_IDS`: first turn, selecting a piece, holding the ball, last
-action point). The texts are `hints.*` keys of `GAME_I18N_KEYS`. The app decides when to mount
-it and where `seen` is stored.
+situation happens (`GAME_HINT_IDS`: last action point, what an action costs, holding the
+ball, selecting a piece, finding the piece with the ball, first turn). The texts are
+`hints.*` keys of `GAME_I18N_KEYS`. The app decides when to mount it and where `seen` is
+stored.
+
+Since 0.11.0 (Story 8.11):
+
+- `ballHolder` opens the first turn: it names the piece with the ball and its square
+  (`{piece}`, `{square}`), and the board marks that square (`hint-marker`), because the
+  ball covers the piece's symbol. The mark takes no click. `GameHints` sets it through
+  the store (`hintAt`, `setHintAt`) and clears it when the hint moves on or unmounts.
+- `actionPoints` comes after the first action of a turn: an action costs one point, and
+  `{count}` are left.
+- New keys: `hints.ballHolder`, `hints.actionPoints`. A `seen` list from an earlier version
+  still works: the new hints are simply not in it yet.
 
 ## Forgiving taps
 

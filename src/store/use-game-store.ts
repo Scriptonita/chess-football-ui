@@ -64,6 +64,13 @@ interface GameStore {
     passUsedNudge: number
     /** The player tried a pass the engine refuses because the piece already passed. */
     nudgePassUsed: () => void
+    /**
+     * The square a first-match hint points at (Story 8.11): the board marks it, so the
+     * piece is found even when the ball covers its symbol. Set by `GameHints`; it
+     * blocks nothing on the board.
+     */
+    hintAt: Position | null
+    setHintAt: (at: Position | null) => void
     /** Install a board from outside: a load, the bot's replay, a rival's move. */
     setBoardState: (state: BoardState) => void
     setSelectedPieceId: (id: string | null) => void
@@ -84,7 +91,8 @@ const INITIAL = {
     authority: null,
     lastChangeOrigin: 'reset',
     passUsedNudge: 0,
-} satisfies Pick<GameStore, 'boardState' | 'selectedPieceId' | 'interactionMode' | 'authority' | 'lastChangeOrigin' | 'passUsedNudge'>
+    hintAt: null,
+} satisfies Pick<GameStore, 'boardState' | 'selectedPieceId' | 'interactionMode' | 'authority' | 'lastChangeOrigin' | 'passUsedNudge' | 'hintAt'>
 
 /**
  * Whether two boards are the same moment of play: same side to move, same turn and
@@ -138,6 +146,7 @@ export const useGameStore = create<GameStore>((set, get) => {
         setSelectedPieceId: (id) => set(s => ({ selectedPieceId: id, interactionMode: id === s.selectedPieceId ? s.interactionMode : null })),
         setInteractionMode: (mode) => set({ interactionMode: mode }),
         nudgePassUsed: () => set(s => ({ passUsedNudge: s.passUsedNudge + 1 })),
+        setHintAt: (at) => set(s => (s.hintAt?.x === at?.x && s.hintAt?.y === at?.y ? s : { hintAt: at })),
 
         /**
          * The store is a module-global singleton, so a new match opens on the
