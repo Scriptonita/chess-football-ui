@@ -311,14 +311,18 @@ Story 8.9 (RI-42, UX-DR-I11). With action points left, End turn opens a
   `onEndTurn`;
 - Escape, a press outside or «keep playing» close it with nothing changed, and the
   focus goes back to End turn (`returnFocus`, also when a click did not focus it);
-- a new turn closes it.
+- a new turn closes it, and so does a board that jumps to a later turn of the player's
+  (the question belongs to its moment: side, turn number and score);
+- the second press of a double click on End turn does not close it, and a held Enter
+  does not make it flicker.
 
 With no points left the turn has already passed on its own: no question. The hosts no
 longer confirm themselves; the panel asks at one point too, which the hosts' «2 or
 more» rule let go silently.
 
-`ConfirmDialog` gains `safeDefault` (the cancel button is the primary one) and
-`returnFocus`. New `game` keys: `endTurnDialog.{title,keepPlaying,confirm}` and
+`ConfirmDialog` gains `eyebrow` (a short line above the title), `safeDefault` (the
+cancel button is the primary one) and `returnFocus`. New `game` keys:
+`endTurnDialog.{eyebrow,title,keepPlaying,confirm}` and
 `endTurnDialog.remaining.{one,other}`.
 
 ### Retired in 0.11.0

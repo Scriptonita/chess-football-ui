@@ -106,8 +106,12 @@ export function MatchPanel({
     const historyId = `${useId()}-history`
     const offTurn = !isMyTurn && !!offTurnAction
     const endTurnInert = !isMyTurn && !offTurnAction
-    // Ending with action points left loses them: asked, with keeping on first.
-    const [confirmingEnd, setConfirmingEnd] = useState(false)
+    // Ending with action points left loses them: asked, with keeping on first. The
+    // question belongs to its moment (side, turn, score): a board that jumps to a later
+    // turn of the player's (a resync after the other device played) drops it unanswered.
+    const moment = board ? `${board.turn}|${board.turnNumber ?? 1}|${board.score.white}-${board.score.black}` : ''
+    const [askedAt, setAskedAt] = useState<string | null>(null)
+    const confirmingEnd = isMyTurn && askedAt === moment
     const endTurnRef = useRef<HTMLButtonElement>(null)
     const pointsLeft = board?.actionPoints ?? 0
 
@@ -117,7 +121,7 @@ export function MatchPanel({
         setTurnSeen(isMyTurn)
         setHistoryOpen(false)
         // The question was about a turn that is no longer the player's.
-        setConfirmingEnd(false)
+        setAskedAt(null)
     }
 
     useEffect(() => {
@@ -223,7 +227,7 @@ export function MatchPanel({
                             aria-disabled={endTurnInert || undefined}
                             onClick={() => {
                                 if (offTurn) offTurnAction.onClick()
-                                else if (isMyTurn && pointsLeft > 0) setConfirmingEnd(true)
+                                else if (isMyTurn && pointsLeft > 0) setAskedAt(moment)
                                 else if (isMyTurn) onEndTurn()
                             }}
                         >
@@ -263,12 +267,14 @@ export function MatchPanel({
                     open
                     safeDefault
                     returnFocus={endTurnRef}
+                    eyebrow={t('endTurnDialog.eyebrow')}
                     title={t('endTurnDialog.title')}
                     description={t(pointsLeft === 1 ? 'endTurnDialog.remaining.one' : 'endTurnDialog.remaining.other', { n: pointsLeft })}
                     cancelLabel={t('endTurnDialog.keepPlaying')}
                     confirmLabel={t('endTurnDialog.confirm')}
-                    onCancel={() => setConfirmingEnd(false)}
-                    onConfirm={() => { setConfirmingEnd(false); onEndTurn() }}
+                    onCancel={() => setAskedAt(null)}
+                    // Drawn only on the player's turn it asked about (`confirmingEnd`).
+                    onConfirm={() => { setAskedAt(null); onEndTurn() }}
                 />,
                 document.body,
             )}

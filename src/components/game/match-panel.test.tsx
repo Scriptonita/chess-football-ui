@@ -497,6 +497,27 @@ describe('MatchPanel · ending the turn with action points left', () => {
         expect(onEndTurn).not.toHaveBeenCalled()
     })
 
+    it('names the situation above the question', () => {
+        renderPanel()
+        fireEvent.click(screen.getByTestId('end-turn'))
+        expect(within(screen.getByRole('dialog')).getByText('endTurnDialog.eyebrow')).toBeInTheDocument()
+    })
+
+    it('a board that jumps to a later turn of the player\'s drops the question unanswered', () => {
+        const { onEndTurn } = renderPanel()
+        fireEvent.click(screen.getByTestId('end-turn'))
+        expect(screen.getByRole('dialog')).toBeInTheDocument()
+        // A resync after the other device ended the turn and the rival played: the
+        // player's turn again, two turns later, never seen off turn here.
+        act(() => useGameStore.setState(s => ({ boardState: { ...s.boardState!, turnNumber: (s.boardState!.turnNumber ?? 1) + 2 } })))
+        expect(screen.queryByRole('dialog')).toBeNull()
+        expect(onEndTurn).not.toHaveBeenCalled()
+        // Asked again, it is about the new turn.
+        fireEvent.click(screen.getByTestId('end-turn'))
+        fireEvent.click(screen.getByRole('button', { name: 'endTurnDialog.confirm' }))
+        expect(onEndTurn).toHaveBeenCalledOnce()
+    })
+
     it.each([1, 5])('at %i action points the indicator shows once, with the question open too', (n) => {
         withPoints(n)
         renderPanel()

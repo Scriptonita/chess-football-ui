@@ -5,6 +5,8 @@ import { Button } from './button'
 
 interface ConfirmDialogProps {
   open: boolean
+  /** A short line above the title, naming the situation (e.g. «Turno en curso»). */
+  eyebrow?: string
   title: string
   description?: string
   confirmLabel: string
@@ -21,7 +23,7 @@ interface ConfirmDialogProps {
   returnFocus?: RefObject<HTMLElement | null>
 }
 
-export function ConfirmDialog({ open, title, description, confirmLabel, cancelLabel, onConfirm, onCancel, safeDefault = false, returnFocus }: ConfirmDialogProps) {
+export function ConfirmDialog({ open, eyebrow, title, description, confirmLabel, cancelLabel, onConfirm, onCancel, safeDefault = false, returnFocus }: ConfirmDialogProps) {
   const baseId = useId()
   const titleId = `${baseId}-title`
   const descId = `${baseId}-desc`
@@ -33,7 +35,9 @@ export function ConfirmDialog({ open, title, description, confirmLabel, cancelLa
   return (
     <div
       className="fixed inset-0 z-50 flex items-center justify-center bg-black/60 backdrop-blur-sm"
-      onClick={onCancel}
+      // The second press of a double click lands on the backdrop the first one just
+      // opened: it would close the question before it is read.
+      onClick={e => { if (e.detail <= 1) onCancel() }}
     >
       <div
         ref={panelRef}
@@ -42,12 +46,16 @@ export function ConfirmDialog({ open, title, description, confirmLabel, cancelLa
         aria-labelledby={titleId}
         aria-describedby={description ? descId : undefined}
         onClick={e => e.stopPropagation()}
+        // A held Enter or Space would press the focused answer again and again: the
+        // dialog would close, reopen from its trigger, and flicker.
+        onKeyDown={e => { if (e.repeat && (e.key === 'Enter' || e.key === ' ')) e.preventDefault() }}
         className={cn(
           'bg-bg-surface border border-border-subtle rounded-xl p-6 mx-4 max-w-sm w-full',
           'flex flex-col gap-4 shadow-2xl',
           'focus:outline-none',
         )}
       >
+        {eyebrow && <p className="font-inter text-xs font-semibold uppercase tracking-wider text-fg-muted -mb-3">{eyebrow}</p>}
         <h2 id={titleId} className="font-anton text-lg text-fg-primary uppercase tracking-wide">{title}</h2>
         {description && <p id={descId} className="font-inter text-sm text-fg-secondary">{description}</p>}
         <div className="flex gap-2 pt-1">

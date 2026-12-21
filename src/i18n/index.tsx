@@ -25,6 +25,7 @@ const STATIC_I18N_KEYS = [
   'boardAriaLabel',
   'endTurn',
   'endTurnDialog.confirm',
+  'endTurnDialog.eyebrow',
   'endTurnDialog.keepPlaying',
   'endTurnDialog.remaining.one',
   'endTurnDialog.remaining.other',

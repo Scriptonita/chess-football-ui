@@ -87,4 +87,27 @@ describe('ConfirmDialog', () => {
     expect(target).toHaveFocus()
     opener.remove(); target.remove()
   })
+
+  it('shows the eyebrow above the title', () => {
+    render(<ConfirmDialog {...props} eyebrow="Turn in progress" onConfirm={vi.fn()} onCancel={vi.fn()} />)
+    expect(screen.getByText('Turn in progress')).toBeInTheDocument()
+  })
+
+  it('a press on the backdrop cancels, the second press of a double click does not', () => {
+    const onCancel = vi.fn()
+    render(<ConfirmDialog {...props} onConfirm={vi.fn()} onCancel={onCancel} />)
+    const backdrop = screen.getByRole('dialog').parentElement!
+    fireEvent.click(backdrop, { detail: 2 })
+    expect(onCancel).not.toHaveBeenCalled()
+    fireEvent.click(backdrop, { detail: 1 })
+    expect(onCancel).toHaveBeenCalledOnce()
+  })
+
+  it('a held Enter does not press the focused answer again', () => {
+    render(<ConfirmDialog {...props} onConfirm={vi.fn()} onCancel={vi.fn()} />)
+    const keep = screen.getByRole('button', { name: 'Keep playing' })
+    expect(fireEvent.keyDown(keep, { key: 'Enter', repeat: true })).toBe(false)
+    expect(fireEvent.keyDown(keep, { key: ' ', repeat: true })).toBe(false)
+    expect(fireEvent.keyDown(keep, { key: 'Enter' })).toBe(true)
+  })
 })
