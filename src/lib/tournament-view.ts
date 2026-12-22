@@ -61,11 +61,11 @@ const roundIndex = (round: TournamentRound) => TOURNAMENT_ROUNDS.indexOf(round)
 /** The player's place in a round, counted as `slots` are: halved with each win. */
 const playerPlace = (view: TournamentView, round: number) => view.slots.findIndex(s => s.kind === 'player') >> round
 
-/** Who takes a place in a round: the winner of the match that leads to it. */
+/** Who takes a place in a round, up to the player's: the winner of the match that leads to it. */
 function occupant(view: TournamentView, round: number, place: number): TournamentParticipant | null {
     if (round === 0) return view.slots[place] ?? null
     // Being in a round proves the player won the ones before, whatever the save kept of them.
-    if (round <= roundIndex(view.currentRound) && place === playerPlace(view, round)) return { kind: 'player' }
+    if (place === playerPlace(view, round)) return { kind: 'player' }
     const result = view.results[TOURNAMENT_ROUNDS[round - 1]][place]
     return result ? occupant(view, round - 1, place * 2 + (result.winner === 'home' ? 0 : 1)) : null
 }
