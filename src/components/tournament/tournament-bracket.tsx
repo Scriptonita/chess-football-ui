@@ -112,7 +112,8 @@ export function TournamentBracket({ view, playerName, botName, drawing = false }
 
 const OWN_STATE: Record<TournamentPathStep['state'], { label: string; className: string }> = {
     won: { label: 'bracket.won', className: 'text-accent-green-light' },
-    lost: { label: 'bracket.lost', className: 'text-danger' },
+    // Not in the danger colour: at this size it is 4.4:1 on the card, under AA.
+    lost: { label: 'bracket.lost', className: 'text-fg-primary' },
     current: { label: 'bracket.next', className: 'text-fg-primary' },
     upcoming: { label: 'bracket.undecided', className: 'text-fg-secondary' },
 }
