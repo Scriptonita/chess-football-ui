@@ -39,6 +39,15 @@ export { useStatePlayer, type StatePlayer, type PlayStatesOptions } from './hook
 export { useMatchNotice, describeMatchNotice } from './hooks/use-match-notice'
 export { deriveMatchNotice, isKickoffTurn, isGoalBoard, hasKickoffPeriod, isNextAction, isTurnChange, kickoffSide, type MatchNotice, type MatchNoticeKind } from './lib/match-notice'
 
+// ── Championship ──────────────────────────────────────────────────────────────
+// The view contract: each app serializes its own save to it, and who meets whom and
+// what may be revealed comes out of here.
+export {
+  TOURNAMENT_ROUNDS, nextTournamentMatch, tournamentPath, tournamentRound,
+  type TournamentView, type TournamentRound, type TournamentStatus, type TournamentParticipant,
+  type TournamentResult, type TournamentMatch, type TournamentPathStep,
+} from './lib/tournament-view'
+
 // ── UI primitives ─────────────────────────────────────────────────────────────
 export { Button, type ButtonProps } from './components/ui/button'
 export { Avatar, AvatarImage, AvatarFallback } from './components/ui/avatar'
