@@ -138,4 +138,27 @@ describe('ConfirmDialog', () => {
     expect(onCancel).toHaveBeenCalledOnce()
     expect(onDismiss).toHaveBeenCalledTimes(2)
   })
+
+  it('nor is the second touch of a double tap, which Safari counts as a click of its own', () => {
+    const now = vi.spyOn(performance, 'now').mockReturnValue(1_000)
+    const onConfirm = vi.fn()
+    const onCancel = vi.fn()
+    render(<ConfirmDialog {...props} onConfirm={onConfirm} onCancel={onCancel} />)
+    const press = (target: Element, pointerType: string, at: number) => {
+      fireEvent(target, Object.assign(new MouseEvent('pointerdown', { bubbles: true }), { pointerType }))
+      const click = new MouseEvent('click', { bubbles: true, detail: 1 })
+      Object.defineProperty(click, 'timeStamp', { value: at })
+      fireEvent(target, click)
+    }
+    const confirm = screen.getByRole('button', { name: 'End turn' })
+    press(confirm, 'touch', 1_300)
+    press(screen.getByRole('dialog').parentElement!, 'touch', 1_300)
+    expect(onConfirm).not.toHaveBeenCalled()
+    expect(onCancel).not.toHaveBeenCalled()
+    // A touch once the question has been there to read, or a mouse, which counts its clicks.
+    press(confirm, 'touch', 1_600)
+    press(confirm, 'mouse', 1_300)
+    expect(onConfirm).toHaveBeenCalledTimes(2)
+    now.mockRestore()
+  })
 })

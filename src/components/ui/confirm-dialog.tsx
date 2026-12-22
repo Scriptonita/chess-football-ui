@@ -1,7 +1,10 @@
-import { useId, type RefObject } from 'react'
+import { useEffect, useId, useRef, type MouseEvent, type RefObject } from 'react'
 import { cn } from '../../lib/utils'
 import { useDialogA11y } from '../../lib/use-dialog-a11y'
 import { Button } from './button'
+
+/** The longest wait between the two touches of a double tap. */
+const DOUBLE_TAP_MS = 500
 
 interface ConfirmDialogProps {
   open: boolean
@@ -36,13 +39,22 @@ export function ConfirmDialog({ open, eyebrow, title, description, confirmLabel,
   // is answering "no".
   const panelRef = useDialogA11y({ open, onClose: onDismiss, returnFocus })
 
+  // The second press of a double click on what opened the dialog lands on whatever has
+  // just appeared under it: it answers nothing. A mouse counts its clicks; WebKit gives
+  // each touch a count of its own, so a touch is told by how soon it comes.
+  const openedAt = useRef(0)
+  const touched = useRef(false)
+  useEffect(() => { if (open) openedAt.current = performance.now() }, [open])
+  const isSecondPress = (e: MouseEvent) =>
+    e.detail > 1 || (e.detail === 1 && touched.current && e.timeStamp - openedAt.current < DOUBLE_TAP_MS)
+
   if (!open) return null
   return (
     <div
       className="fixed inset-0 z-50 flex items-center justify-center bg-black/60 backdrop-blur-sm"
-      // The second press of a double click lands on the backdrop the first one just
-      // opened: it would close the question before it is read.
-      onClick={e => { if (e.detail <= 1) onDismiss() }}
+      onPointerDownCapture={e => { touched.current = e.pointerType === 'touch' }}
+      onClickCapture={e => { if (isSecondPress(e)) e.stopPropagation() }}
+      onClick={onDismiss}
     >
       <div
         ref={panelRef}
@@ -51,8 +63,6 @@ export function ConfirmDialog({ open, eyebrow, title, description, confirmLabel,
         aria-labelledby={titleId}
         aria-describedby={description ? descId : undefined}
         onClick={e => e.stopPropagation()}
-        // Nor is it an answer when it lands on a button that has just appeared under it.
-        onClickCapture={e => { if (e.detail > 1) e.stopPropagation() }}
         // A held Enter or Space would press the focused answer again and again: the
         // dialog would close, reopen from its trigger, and flicker.
         onKeyDown={e => { if (e.repeat && (e.key === 'Enter' || e.key === ' ')) e.preventDefault() }}
