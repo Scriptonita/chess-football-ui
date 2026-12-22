@@ -1,4 +1,5 @@
 import { describe, expect, it } from 'vitest'
+import type { TournamentTeamId } from './tournament-teams'
 import {
     TOURNAMENT_ROUNDS, nextTournamentMatch, tournamentPath, tournamentRound,
     type TournamentParticipant, type TournamentResult, type TournamentRound, type TournamentStatus, type TournamentView,
@@ -6,7 +7,7 @@ import {
 
 const player: TournamentParticipant = { kind: 'player' }
 const bot = (botId: string): TournamentParticipant => ({ kind: 'bot', botId })
-const team = (teamId: string): TournamentParticipant => ({ kind: 'team', teamId })
+const team = (teamId: TournamentTeamId): TournamentParticipant => ({ kind: 'team', teamId })
 const home = (h = 3, a = 1): TournamentResult => ({ home: h, away: a, winner: 'home' })
 const away = (h = 1, a = 3): TournamentResult => ({ home: h, away: a, winner: 'away' })
 
@@ -111,6 +112,22 @@ describe('tournamentRound', () => {
             expect(tournamentRound(v, r).map(m => m.isPlayerMatch)).toEqual(tournamentRound(v, r).map((_, i) => i === 0))
         }
         expect(tournamentRound(v, 'quarter')[1]).toEqual({ round: 'quarter', index: 1, home: bot('bot-3'), away: team('f3'), result: home(), isPlayerMatch: false })
+    })
+
+    // Who won the match next to the player's is who waits in the next round.
+    it.each(TOURNAMENT_ROUNDS)('in the %s, still to be played, shows who meets whom and no result that gives the next rival away', (round) => {
+        const now = tournamentRound(view(round), round)
+        expect(now.every(m => m.home && m.away)).toBe(true)
+        expect(now.map(m => m.result)).toEqual(now.map(() => null))
+    })
+
+    it('tells how the round ended once the player has played it, won or lost', () => {
+        const v = view('quarter')
+        expect(tournamentRound(v, 'round16').map(m => m.result)).toEqual(v.results.round16)
+        const lost = view('quarter', 'eliminated', { quarter: away() })
+        expect(tournamentRound(lost, 'quarter').map(m => m.result)).toEqual(lost.results.quarter)
+        const won = view('final', 'champion', { final: home(3, 2) })
+        expect(tournamentRound(won, 'final')[0].result).toEqual(home(3, 2))
     })
 
     it('hides who plays, and how it ended, in every round after the player’s', () => {

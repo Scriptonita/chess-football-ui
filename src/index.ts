@@ -41,7 +41,9 @@ export { deriveMatchNotice, isKickoffTurn, isGoalBoard, hasKickoffPeriod, isNext
 
 // ── Championship ──────────────────────────────────────────────────────────────
 // The view contract: each app serializes its own save to it, and who meets whom and
-// what may be revealed comes out of here.
+// what may be revealed comes out of here, as does the bracket that shows it.
+export { TournamentBracket, type TournamentBracketProps } from './components/tournament/tournament-bracket'
+export { TOURNAMENT_TEAMS, TOURNAMENT_TEAM_IDS, type TournamentTeamId } from './lib/tournament-teams'
 export {
   TOURNAMENT_ROUNDS, nextTournamentMatch, tournamentPath, tournamentRound,
   type TournamentView, type TournamentRound, type TournamentStatus, type TournamentParticipant,

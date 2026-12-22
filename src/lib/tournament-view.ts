@@ -2,6 +2,8 @@
 // serializes it to this shape; who meets whom, and what the player may already see, is
 // worked out here, so no two apps can disagree about it.
 
+import type { TournamentTeamId } from './tournament-teams'
+
 /** The four rounds, in the order they are played. */
 export const TOURNAMENT_ROUNDS = ['round16', 'quarter', 'semi', 'final'] as const
 export type TournamentRound = (typeof TOURNAMENT_ROUNDS)[number]
@@ -12,8 +14,8 @@ export type TournamentParticipant =
     | { kind: 'player' }
     /** A bot, by its id in the engine's roster. Older ids are translated by the app. */
     | { kind: 'bot'; botId: string }
-    /** A fictional team, by id. It is never played against. */
-    | { kind: 'team'; teamId: string }
+    /** A fictional team of the package's catalog. It is never played against. */
+    | { kind: 'team'; teamId: TournamentTeamId }
 
 export interface TournamentResult {
     winner: 'home' | 'away'
@@ -43,6 +45,7 @@ export interface TournamentMatch {
     /** Null while undecided, or not to be revealed yet. */
     home: TournamentParticipant | null
     away: TournamentParticipant | null
+    /** Null while unplayed, or not to be told yet. */
     result: TournamentResult | null
     /** The player's own match, or the place it will have if they get there. */
     isPlayerMatch: boolean
@@ -71,19 +74,22 @@ function occupant(view: TournamentView, round: number, place: number): Tournamen
 }
 
 /**
- * The matches of a round, as the player may see them: after the round they are in, who
- * plays and how it ended stay hidden even when the app already knows.
+ * The matches of a round, as the player may see them, whatever the app already knows. After
+ * the round they are in, neither who plays nor how it ended. In that round, who meets whom
+ * but no result until they play their own: the winner next to them is their next rival.
  */
 export function tournamentRound(view: TournamentView, round: TournamentRound): TournamentMatch[] {
     const at = roundIndex(round)
-    const revealed = at <= roundIndex(view.currentRound)
+    const current = roundIndex(view.currentRound)
+    const revealed = at <= current
+    const played = at < current || (at === current && view.status !== 'active')
     const own = revealed || view.status === 'active' ? playerPlace(view, at + 1) : -1
     return Array.from({ length: 8 >> at }, (_, index) => ({
         round,
         index,
         home: revealed ? occupant(view, at, index * 2) : null,
         away: revealed ? occupant(view, at, index * 2 + 1) : null,
-        result: revealed ? view.results[round][index] ?? null : null,
+        result: played ? view.results[round][index] ?? null : null,
         isPlayerMatch: index === own,
     }))
 }
