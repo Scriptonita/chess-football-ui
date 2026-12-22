@@ -20,7 +20,14 @@ import { useGameLayout, useIsomorphicLayoutEffect } from './game-layout'
 import { boardSize } from '../../lib/board-layout'
 
 interface GameBoardProps {
+    /** The side the player may move right now; `null` while they wait or watch. */
     userSide: Side | null
+    /**
+     * The side the board is seen from (Story 9.7). Keep it set for the whole match:
+     * unlike `userSide`, it must not drop to `null` on the rival's turn, after a goal or
+     * at the end, or the board turns back half a turn. Defaults to `userSide`.
+     */
+    perspective?: Side
     /** When true, render A-I / 1-12 coordinate guides around the board (tablet+ only). */
     showCoordinates?: boolean
     /** When true, the board is keyboard-operable (arrows move a cursor, Enter acts). */
@@ -75,9 +82,9 @@ const TOUCH_CLICK_WINDOW_MS = 800
 const PIECE_SLIDE = { type: 'spring' as const, stiffness: 190, damping: 28, mass: 1 }
 const BALL_SLIDE  = { type: 'spring' as const, stiffness: 300, damping: 26, mass: 0.6 }
 
-export default function GameBoard({ userSide, showCoordinates = false, keyboardNav = true, toolbar = true, forgivingTaps = false, className }: GameBoardProps) {
+export default function GameBoard({ userSide, perspective, showCoordinates = false, keyboardNav = true, toolbar = true, forgivingTaps = false, className }: GameBoardProps) {
     // Seen from the player's side (Story 9.7): black plays from the bottom too.
-    const flipped = userSide === 'black'
+    const flipped = (perspective ?? userSide) === 'black'
     /** The rank drawn at the top of the board. */
     const topY = flipped ? 0 : ROWS - 1
     const t = useGameT()

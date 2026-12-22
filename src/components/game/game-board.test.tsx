@@ -792,4 +792,82 @@ describe('GameBoard — seen from the player\'s side (Story 9.7)', () => {
     const ranks = guides.filter(t => /^\d+$/.test(t!))
     expect(ranks.slice(0, 12)).toEqual(['1', '2', '3', '4', '5', '6', '7', '8', '9', '10', '11', '12'])
   })
+
+  /** Where model square (x, y) is drawn, as [column, row] from the top-left, read off the grid. */
+  const drawnAt = (x: number, y: number) => {
+    const rows = rowsInOrder()
+    for (let r = 0; r < rows.length; r++) for (let c = 0; c < rows[r].length; c++) if (rows[r][c][0] === x && rows[r][c][1] === y) return [c, r]
+    throw new Error(`square ${x},${y} not drawn`)
+  }
+
+  it('playing black, the pass line runs between the squares as drawn', () => {
+    vi.mocked(getValidMoves).mockReturnValue([])
+    vi.mocked(getValidPasses).mockReturnValue([{ x: 3, y: 5 }])
+    const board = getInitialBoardState('black')
+    const carrier = board.pieces.find(p => p.side === 'black')!
+    carrier.pos = { x: 1, y: 5 }
+    board.ball = { pos: { x: 1, y: 5 }, holderId: carrier.id }
+    useGameStore.setState({ boardState: board, selectedPieceId: carrier.id })
+    const { container } = render(<GameBoard userSide="black" />)
+    fireEvent.mouseEnter(container.querySelector('[id$="-sq-3-5"]')!)
+    const line = screen.getByTestId('pass-trajectory-line')
+    const [c1, r1] = drawnAt(1, 5), [c2, r2] = drawnAt(3, 5)
+    expect(['x1', 'y1', 'x2', 'y2'].map(a => Number(line.getAttribute(a)))).toEqual([c1 + 0.5, r1 + 0.5, c2 + 0.5, r2 + 0.5])
+  })
+
+  it('playing black, the shake lands on the square tapped', () => {
+    vi.mocked(getValidMoves).mockReturnValue([])
+    vi.mocked(getValidPasses).mockReturnValue([])
+    useGameStore.setState({ boardState: getInitialBoardState('black'), selectedPieceId: 'black_rook_0_10' })
+    const { container } = render(<GameBoard userSide="black" />)
+    fireEvent.click(container.querySelector('[id$="-sq-1-3"]')!)
+    const [c, r] = drawnAt(1, 3)
+    const s = screen.getByTestId('invalid-action-shake').style
+    expect([parseFloat(s.left), parseFloat(s.top)]).toEqual([(c / 9) * 100, (r / 12) * 100])
+  })
+
+  it('playing black, down and left move on screen too', () => {
+    useGameStore.setState({ boardState: getInitialBoardState('black') })
+    render(<GameBoard userSide="black" />)
+    const grid = screen.getByRole('grid')
+    const at = () => squareOf(document.getElementById(grid.getAttribute('aria-activedescendant')!)!)
+    fireEvent.keyDown(grid, { key: 'ArrowUp' })
+    const a = at()
+    fireEvent.keyDown(grid, { key: 'ArrowDown' })
+    expect(at()).toEqual([a[0], a[1] + 1])
+    fireEvent.keyDown(grid, { key: 'ArrowLeft' })
+    expect(at()).toEqual([a[0] + 1, a[1] + 1])
+  })
+
+  it('playing black, all four coordinate strips are turned', () => {
+    useGameStore.setState({ boardState: getInitialBoardState('black') })
+    const { container } = render(<GameBoard userSide="black" showCoordinates />)
+    const guides = [...container.querySelectorAll('span[aria-hidden="true"]')].map(s => s.textContent).filter(Boolean)
+    const ranks = Array.from({ length: 12 }, (_, i) => String(i + 1))
+    expect(guides.filter(t => /^[A-I]$/i.test(t!)).map(f => f!.toUpperCase())).toEqual([...'IHGFEDCBA', ...'IHGFEDCBA'])
+    expect(guides.filter(t => /^\d+$/.test(t!))).toEqual([...ranks, ...ranks])
+  })
+
+  it('playing black, every square keeps its own colour', () => {
+    useGameStore.setState({ boardState: getInitialBoardState('black') })
+    const { container } = render(<GameBoard userSide="black" />)
+    for (const [x, y] of [[0, 0], [1, 0], [0, 11], [8, 11]]) {
+      expect(container.querySelector(`[id$="-sq-${x}-${y}"]`)!.className).toContain((x + y) % 2 === 0 ? 'bg-field-green-1' : 'bg-field-green-2')
+    }
+  })
+
+  it('playing black, the board stays turned while the player waits (rival\'s turn, goal, end)', () => {
+    useGameStore.setState({ boardState: getInitialBoardState('white') })
+    render(<GameBoard userSide={null} perspective="black" />)
+    expect(rowsInOrder()[0][0]).toEqual([8, 0])
+  })
+
+  it('perspective wins over userSide, and without it the board follows userSide', () => {
+    useGameStore.setState({ boardState: getInitialBoardState('white') })
+    const { unmount } = render(<GameBoard userSide="black" perspective="white" />)
+    expect(rowsInOrder()[0][0]).toEqual([0, 11])
+    unmount()
+    render(<GameBoard userSide={null} />)
+    expect(rowsInOrder()[0][0]).toEqual([0, 11])
+  })
 })
