@@ -110,4 +110,32 @@ describe('ConfirmDialog', () => {
     expect(fireEvent.keyDown(keep, { key: ' ', repeat: true })).toBe(false)
     expect(fireEvent.keyDown(keep, { key: 'Enter' })).toBe(true)
   })
+
+  it('the second press of a double click is no answer; the next press of its own is', () => {
+    const onConfirm = vi.fn()
+    const onCancel = vi.fn()
+    render(<ConfirmDialog {...props} onConfirm={onConfirm} onCancel={onCancel} />)
+    for (const name of ['End turn', 'Keep playing']) fireEvent.click(screen.getByRole('button', { name }), { detail: 2 })
+    fireEvent.click(screen.getByRole('button', { name: 'End turn' }), { detail: 3 })
+    expect(onConfirm).not.toHaveBeenCalled()
+    expect(onCancel).not.toHaveBeenCalled()
+    fireEvent.click(screen.getByRole('button', { name: 'End turn' }), { detail: 1 })
+    expect(onConfirm).toHaveBeenCalledOnce()
+    // From the keyboard, or a screen reader, a press counts no clicks.
+    fireEvent.click(screen.getByRole('button', { name: 'Keep playing' }), { detail: 0 })
+    expect(onCancel).toHaveBeenCalledOnce()
+  })
+
+  it('with onDismiss, Escape and the backdrop close the question without giving the cancel button\'s answer', () => {
+    const onCancel = vi.fn()
+    const onDismiss = vi.fn()
+    render(<ConfirmDialog {...props} onConfirm={vi.fn()} onCancel={onCancel} onDismiss={onDismiss} />)
+    fireEvent.keyDown(document, { key: 'Escape' })
+    fireEvent.click(screen.getByRole('dialog').parentElement!, { detail: 1 })
+    expect(onDismiss).toHaveBeenCalledTimes(2)
+    expect(onCancel).not.toHaveBeenCalled()
+    fireEvent.click(screen.getByRole('button', { name: 'Keep playing' }))
+    expect(onCancel).toHaveBeenCalledOnce()
+    expect(onDismiss).toHaveBeenCalledTimes(2)
+  })
 })
