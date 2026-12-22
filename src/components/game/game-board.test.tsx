@@ -744,3 +744,52 @@ describe('GameBoard — the square a hint points at', () => {
     expect(screen.queryByTestId('hint-marker')).toBeNull()
   })
 })
+
+describe('GameBoard — seen from the player\'s side (Story 9.7)', () => {
+  const squareOf = (cell: Element) => cell.id.match(/-sq-(\d+)-(\d+)$/)!.slice(1).map(Number)
+  const rowsInOrder = () => screen.getAllByRole('row').map(r => [...r.querySelectorAll('[role="gridcell"]')].map(squareOf))
+
+  it('playing white, rank 12 is at the top and file A on the left', () => {
+    useGameStore.setState({ boardState: getInitialBoardState('white') })
+    render(<GameBoard userSide="white" />)
+    const rows = rowsInOrder()
+    expect(rows[0][0]).toEqual([0, 11])
+    expect(rows[11][8]).toEqual([8, 0])
+  })
+
+  it('playing black, the board turns half a turn: rank 1 at the top, file I on the left', () => {
+    useGameStore.setState({ boardState: getInitialBoardState('black') })
+    render(<GameBoard userSide="black" />)
+    const rows = rowsInOrder()
+    expect(rows[0][0]).toEqual([8, 0])
+    expect(rows[0][8]).toEqual([0, 0])
+    expect(rows[11][0]).toEqual([8, 11])
+    expect(rows).toHaveLength(12)
+    expect(rows.every(r => r.length === 9)).toBe(true)
+  })
+
+  it('playing black, the arrows move on screen: up goes towards the top of the board as drawn', () => {
+    useGameStore.setState({ boardState: getInitialBoardState('black') })
+    render(<GameBoard userSide="black" />)
+    const grid = screen.getByRole('grid')
+    fireEvent.keyDown(grid, { key: 'ArrowRight' })
+    const first = squareOf(document.getElementById(grid.getAttribute('aria-activedescendant')!)!)
+    fireEvent.keyDown(grid, { key: 'ArrowUp' })
+    const up = squareOf(document.getElementById(grid.getAttribute('aria-activedescendant')!)!)
+    fireEvent.keyDown(grid, { key: 'ArrowRight' })
+    const right = squareOf(document.getElementById(grid.getAttribute('aria-activedescendant')!)!)
+    // Rank 1 is drawn at the top: up lowers the rank; file I is on the left: right lowers the file.
+    expect(up[1]).toBe(Math.max(0, first[1] - 1))
+    expect(right[0]).toBe(Math.max(0, up[0] - 1))
+  })
+
+  it('playing black, the coordinate guides read I…A and 1…12 from the top-left', () => {
+    useGameStore.setState({ boardState: getInitialBoardState('black') })
+    const { container } = render(<GameBoard userSide="black" showCoordinates />)
+    const guides = [...container.querySelectorAll('span[aria-hidden="true"]')].map(s => s.textContent).filter(Boolean)
+    const files = guides.filter(t => /^[A-I]$/i.test(t!))
+    expect(files.slice(0, 9).map(f => f!.toUpperCase())).toEqual(['I', 'H', 'G', 'F', 'E', 'D', 'C', 'B', 'A'])
+    const ranks = guides.filter(t => /^\d+$/.test(t!))
+    expect(ranks.slice(0, 12)).toEqual(['1', '2', '3', '4', '5', '6', '7', '8', '9', '10', '11', '12'])
+  })
+})

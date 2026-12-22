@@ -54,8 +54,14 @@ const clamp = (v: number, lo: number, hi: number) => Math.max(lo, Math.min(hi, v
 // animating `left`/`top`: each wrapper is exactly one cell wide/tall, so a
 // percentage translate of N×100% lands on cell N, and the animation runs on the
 // compositor (no layout/paint per frame) — that is what makes the slide smooth.
-const cellX = (x: number) => `${x * 100}%`
-const cellY = (y: number) => `${(ROWS - 1 - y) * 100}%`
+//
+// The board is seen from the player's side: playing black, it turns half a turn
+// (black's back rank at the bottom, file I on the left), like turning a real board
+// round. Model coordinates never change; only where a square is drawn does.
+const screenCol = (x: number, flipped: boolean) => (flipped ? COLS - 1 - x : x)
+const screenRow = (y: number, flipped: boolean) => (flipped ? y : ROWS - 1 - y)
+const cellX = (x: number, flipped: boolean) => `${screenCol(x, flipped) * 100}%`
+const cellY = (y: number, flipped: boolean) => `${screenRow(y, flipped) * 100}%`
 
 // A click this soon after a touchstart is that touch's own synthesized click.
 const TOUCH_CLICK_WINDOW_MS = 800
@@ -70,6 +76,10 @@ const PIECE_SLIDE = { type: 'spring' as const, stiffness: 190, damping: 28, mass
 const BALL_SLIDE  = { type: 'spring' as const, stiffness: 300, damping: 26, mass: 0.6 }
 
 export default function GameBoard({ userSide, showCoordinates = false, keyboardNav = true, toolbar = true, forgivingTaps = false, className }: GameBoardProps) {
+    // Seen from the player's side (Story 9.7): black plays from the bottom too.
+    const flipped = userSide === 'black'
+    /** The rank drawn at the top of the board. */
+    const topY = flipped ? 0 : ROWS - 1
     const t = useGameT()
     const boardId = useId()
 
@@ -426,11 +436,13 @@ export default function GameBoard({ userSide, showCoordinates = false, keyboardN
                 return { x: clamp(base.x + dx, 0, COLS - 1), y: clamp(base.y + dy, 0, ROWS - 1) }
             })
         }
+        // Arrows move on screen: up is up for the player, whichever side they see from.
+        const turn = flipped ? -1 : 1
         switch (e.key) {
-            case 'ArrowUp':    step(0, 1); break
-            case 'ArrowDown':  step(0, -1); break
-            case 'ArrowLeft':  step(-1, 0); break
-            case 'ArrowRight': step(1, 0); break
+            case 'ArrowUp':    step(0, turn); break
+            case 'ArrowDown':  step(0, -turn); break
+            case 'ArrowLeft':  step(-turn, 0); break
+            case 'ArrowRight': step(turn, 0); break
             case 'Enter':
             case ' ': {
                 e.preventDefault()
@@ -520,9 +532,13 @@ export default function GameBoard({ userSide, showCoordinates = false, keyboardN
     // gains the row structure `role="grid"` requires.
     const renderRows = () => {
         const rows = []
-        for (let y = ROWS - 1; y >= 0; y--) {
+        // Screen order, top to bottom and left to right: the CSS grid places squares
+        // in DOM order, so the rows and files come in the order the player sees them.
+        for (let r = 0; r < ROWS; r++) {
+            const y = flipped ? r : ROWS - 1 - r
             const squares = []
-            for (let x = 0; x < COLS; x++) {
+            for (let c = 0; c < COLS; c++) {
+                const x = flipped ? COLS - 1 - c : c
                 const isValidMove = validMoves.some(m => m.x === x && m.y === y)
                 const isValidPass = validPasses.some(p => p.x === x && p.y === y)
                 const isAmbiguous = isValidMove && isValidPass
@@ -545,7 +561,7 @@ export default function GameBoard({ userSide, showCoordinates = false, keyboardN
                 const isDisambiguateTarget = disambiguateAt?.x === x && disambiguateAt?.y === y
                 const placed = intentPlace.at === disambiguateAt
                 const shift = placed ? intentPlace.x : 0
-                const below = placed ? intentPlace.below : y === ROWS - 1
+                const below = placed ? intentPlace.below : y === topY
 
                 squares.push(
                     <div
@@ -671,7 +687,7 @@ export default function GameBoard({ userSide, showCoordinates = false, keyboardN
                                     "absolute z-[60] w-max max-w-[15rem] pointer-events-none rounded-md border border-pass-highlight/60 bg-bg-secondary px-2 py-1 shadow-xl",
                                     "font-inter text-xs leading-snug text-text-primary text-center whitespace-normal",
                                     "left-1/2 -translate-x-1/2",
-                                    (reasonPlace.at === reasonAt ? reasonPlace.below : y === ROWS - 1) ? "top-full mt-1" : "bottom-full mb-1",
+                                    (reasonPlace.at === reasonAt ? reasonPlace.below : y === topY) ? "top-full mt-1" : "bottom-full mb-1",
                                 )}
                                 style={{
                                     marginLeft: reasonPlace.at === reasonAt ? reasonPlace.x : 0,
@@ -774,10 +790,10 @@ export default function GameBoard({ userSide, showCoordinates = false, keyboardN
                     {hoveredPassAt && passCarrier && (
                         <line
                             data-testid="pass-trajectory-line"
-                            x1={passCarrier.pos.x + 0.5}
-                            y1={ROWS - 1 - passCarrier.pos.y + 0.5}
-                            x2={hoveredPassAt.x + 0.5}
-                            y2={ROWS - 1 - hoveredPassAt.y + 0.5}
+                            x1={screenCol(passCarrier.pos.x, flipped) + 0.5}
+                            y1={screenRow(passCarrier.pos.y, flipped) + 0.5}
+                            x2={screenCol(hoveredPassAt.x, flipped) + 0.5}
+                            y2={screenRow(hoveredPassAt.y, flipped) + 0.5}
                             stroke={trajectoryIntercepted ? 'var(--danger)' : 'var(--pass-highlight)'}
                             strokeWidth="0.08"
                             strokeDasharray="0.15 0.1"
@@ -800,7 +816,7 @@ export default function GameBoard({ userSide, showCoordinates = false, keyboardN
                                     key={piece.id}
                                     data-piece-id={piece.id}
                                     initial={false}
-                                    animate={{ x: cellX(piece.pos.x), y: cellY(piece.pos.y) }}
+                                    animate={{ x: cellX(piece.pos.x, flipped), y: cellY(piece.pos.y, flipped) }}
                                     transition={pieceTransition}
                                     onAnimationStart={() => setMoving(piece.id, true)}
                                     onAnimationComplete={() => setMoving(piece.id, false)}
@@ -827,13 +843,13 @@ export default function GameBoard({ userSide, showCoordinates = false, keyboardN
                     </AnimatePresence>
 
                     {(() => {
-                        const targetX = cellX(ball.pos.x)
-                        const targetY = cellY(ball.pos.y)
+                        const targetX = cellX(ball.pos.x, flipped)
+                        const targetY = cellY(ball.pos.y, flipped)
                         let animate: Target
                         let transition: Transition
                         if (isPickupOnMove && prevBall) {
-                            const prevX = cellX(prevBall.pos.x)
-                            const prevY = cellY(prevBall.pos.y)
+                            const prevX = cellX(prevBall.pos.x, flipped)
+                            const prevY = cellY(prevBall.pos.y, flipped)
                             const pulseStart = Math.max(0.05, pickupProportion - 0.06)
                             animate = {
                                 x: [prevX, prevX, prevX, targetX],
@@ -880,8 +896,8 @@ export default function GameBoard({ userSide, showCoordinates = false, keyboardN
                             transition={{ duration: 0.08 }}
                             style={{
                                 position: 'absolute',
-                                left: `${(invalidClickAt.x / COLS) * 100}%`,
-                                top: `${((ROWS - 1 - invalidClickAt.y) / ROWS) * 100}%`,
+                                left: `${(screenCol(invalidClickAt.x, flipped) / COLS) * 100}%`,
+                                top: `${(screenRow(invalidClickAt.y, flipped) / ROWS) * 100}%`,
                                 width: `${100 / COLS}%`,
                                 height: `${100 / ROWS}%`,
                             }}
@@ -903,7 +919,8 @@ export default function GameBoard({ userSide, showCoordinates = false, keyboardN
 
     if (!showCoordinates) return board
 
-    const ranksTopToBottom = [...RANK_LABELS].reverse()
+    const ranksTopToBottom = flipped ? [...RANK_LABELS] : [...RANK_LABELS].reverse()
+    const filesLeftToRight = flipped ? [...FILE_LABELS].reverse() : [...FILE_LABELS]
     return (
         <div className={cn('mx-auto', outerWidth === undefined && 'w-full', className)} style={outerWidth === undefined ? undefined : { width: outerWidth }}>
             <div
@@ -914,7 +931,7 @@ export default function GameBoard({ userSide, showCoordinates = false, keyboardN
                 }}
             >
                 <span aria-hidden="true" />
-                <FileRow files={FILE_LABELS} />
+                <FileRow files={filesLeftToRight} />
                 <span aria-hidden="true" />
 
                 <RankColumn ranks={ranksTopToBottom} />
@@ -922,7 +939,7 @@ export default function GameBoard({ userSide, showCoordinates = false, keyboardN
                 <RankColumn ranks={ranksTopToBottom} />
 
                 <span aria-hidden="true" />
-                <FileRow files={FILE_LABELS} />
+                <FileRow files={filesLeftToRight} />
                 <span aria-hidden="true" />
             </div>
         </div>
