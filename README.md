@@ -481,7 +481,30 @@ the engine's `LEGACY_BOT_ID_MAP` while serializing.
 
 Pairings are derived from the results, never stored. Who plays after the player's current
 round, and how it ended, comes back as null even if the app already filled it in: apps
-must not reveal a future rival from their own data.
+must not reveal a future rival from their own data. In the current round the pairings show,
+but no result does until the player has played their own match: the winner of the match next
+to theirs is their next rival. An eliminated player sees only their own result, in case they
+can retry the round; the app sets `eliminationIsFinal: true` when they cannot, and the rest
+shows. A result that contradicts where the player stands is left out.
+
+`<TournamentBracket view playerName botName? drawing? />` shows it one round at a time, open
+on the player's:
+
+- Four toggle buttons (`aria-pressed`) pick the round; a focusable region, named after it,
+  holds its matches. Two columns at most, so each row holds the matches whose winners meet.
+- The player's match says so in words («Tu partido») and tells how it stands; who went
+  through carries a tick and a text for screen readers. Nothing depends on colour alone.
+- A round after the player's shows its matches undecided, with the place they would take.
+- `botName` gives the app's own name for a bot id (default: the engine's). `drawing` brings
+  the first round in match by match, with no buttons.
+- It needs a `GameI18nProvider`. The way in and out of the bracket is the app's.
+
+The eleven fictional teams are the package's (`TOURNAMENT_TEAMS`, `TOURNAMENT_TEAM_IDS`,
+`TournamentTeamId`); their names are `game` keys, so each app has them in its catalogs.
+
+New `game` keys: `bracket.{currentRound,lost,match,next,roundsLabel,through,toBePlayed,
+undecided,waiting,won,yourMatch,yourPlace}` (`match` takes `{n}`),
+`bracket.rounds.{round16,quarter,semi,final}` and `bracket.teams.{f1…f11}`.
 
 ## Peer dependencies
 
