@@ -466,6 +466,23 @@ Since 0.11.0 (Story 8.11):
 `<GameBoard forgivingTaps />` resolves a touch on an empty square that borders exactly one
 legal target to that target. Opt-in, touch only, never when the tap is ambiguous.
 
+## Championship (0.11.0)
+
+The view contract of the sixteen-player championship. Each app keeps its own save and
+serializes it to `TournamentView`: the sixteen `slots` (the player, a bot by its engine id
+or a fictional team), the `results` of each round in bracket order, the player's
+`currentRound` and the `status`. Ids from before the engine's roster are translated with
+the engine's `LEGACY_BOT_ID_MAP` while serializing.
+
+- `nextTournamentMatch(view)`: the round to play now and its rival, or null when the
+  player is out or has won.
+- `tournamentPath(view)`: the player's match in each round, with its state and score.
+- `tournamentRound(view, round)`: every match of a round, in bracket order.
+
+Pairings are derived from the results, never stored. Who plays after the player's current
+round, and how it ended, comes back as null even if the app already filled it in: apps
+must not reveal a future rival from their own data.
+
 ## Peer dependencies
 
 `react`, `react-dom`, `framer-motion`, `lucide-react`.
