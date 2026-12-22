@@ -3,12 +3,15 @@ import { motion } from 'framer-motion'
 import { Check, CircleDot, Trophy, User } from 'lucide-react'
 import { getBotById } from '@scriptonita/chess-football-engine'
 import { useGameT } from '../../i18n'
-import { TOURNAMENT_TEAMS } from '../../lib/tournament-teams'
+import { TOURNAMENT_TEAMS, type TournamentTeamId } from '../../lib/tournament-teams'
 import {
-    TOURNAMENT_ROUNDS, tournamentPath, tournamentRound,
+    TOURNAMENT_ROUNDS, isRoundSettled, tournamentPath, tournamentRound,
     type TournamentMatch, type TournamentParticipant, type TournamentPathStep, type TournamentRound, type TournamentView,
 } from '../../lib/tournament-view'
 import { cn } from '../../lib/utils'
+
+/** None for a team the catalog does not have: a stale save must not take the bracket down. */
+const crestColor = (id: TournamentTeamId): string | undefined => (TOURNAMENT_TEAMS as Partial<Record<string, { color: string }>>)[id]?.color
 
 const CREST = 'w-7 h-7 shrink-0 rounded-full flex items-center justify-center leading-none'
 
@@ -88,7 +91,7 @@ export function TournamentBracket({ view, playerName, botName, drawing = false }
                         </p>
                     )}
                 </div>
-                {own?.state === 'upcoming' && (
+                {own?.state === 'upcoming' && !isRoundSettled(view) && (
                     <p className="font-inter text-sm text-fg-secondary">{t('bracket.waiting')}</p>
                 )}
                 {/* At most two columns, so each row holds the two matches whose winners meet next. */}
@@ -98,7 +101,7 @@ export function TournamentBracket({ view, playerName, botName, drawing = false }
                             key={`${round}-${match.index}`}
                             match={match}
                             own={match.isPlayerMatch ? own : undefined}
-                            toBePlayed={isCurrent(round)}
+                            toBePlayed={round === view.currentRound && !isRoundSettled(view)}
                             drawing={drawing}
                             playerName={playerName}
                             botName={botName}
@@ -132,8 +135,10 @@ function MatchCard({ match, own, toBePlayed, drawing, playerName, botName }: Pic
         : undecided ? OWN_STATE.upcoming
         : toBePlayed ? { label: 'bracket.toBePlayed', className: 'text-fg-secondary' }
         : null
-    // The round was won even if the save lost its result.
-    const won = (side: 'home' | 'away') => result ? result.winner === side : own?.state === 'won' && match[side]?.kind === 'player'
+    // Their own match ended as their place in the bracket says, even if the save lost its result.
+    const won = (side: 'home' | 'away') => own?.state === 'won' || own?.state === 'lost'
+        ? !!match[side] && (match[side].kind === 'player') === (own.state === 'won')
+        : result?.winner === side
 
     return (
         <motion.li
@@ -167,7 +172,7 @@ function Place({ who, winner, score, playerName, botName }: Pick<TournamentBrack
     const t = useGameT()
     const name = !who ? t('bracket.undecided')
         : who.kind === 'player' ? playerName
-        : who.kind === 'team' ? t(`bracket.teams.${who.teamId}`)
+        : who.kind === 'team' ? (crestColor(who.teamId) ? t(`bracket.teams.${who.teamId}`) : who.teamId)
         : botName?.(who.botId) ?? getBotById(who.botId)?.name ?? who.botId
     return (
         <div className="flex items-center gap-2 min-w-0">
@@ -196,7 +201,7 @@ function Crest({ who, name }: { who: TournamentParticipant | null; name: string 
         return (
             <span
                 className={cn(CREST, 'border-2 bg-bg-secondary font-inter text-[10px] font-semibold uppercase text-fg-primary')}
-                style={{ borderColor: TOURNAMENT_TEAMS[who.teamId].color }}
+                style={{ borderColor: crestColor(who.teamId) }}
                 aria-hidden="true"
             >
                 {initials}

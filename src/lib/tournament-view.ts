@@ -28,6 +28,12 @@ export interface TournamentView {
     status: TournamentStatus
     /** The round the player is in: the next one to play, or the last one played. */
     currentRound: TournamentRound
+    /**
+     * Said by the app once an eliminated player cannot play that round again (no retry
+     * left, or none offered). Left out, the other results of the round stay hidden: a
+     * player who may come back must not know who waits next.
+     */
+    eliminationIsFinal?: boolean
     /** The sixteen places, top to bottom: 0 meets 1, 2 meets 3… */
     slots: readonly TournamentParticipant[]
     /**
@@ -64,6 +70,23 @@ const roundIndex = (round: TournamentRound) => TOURNAMENT_ROUNDS.indexOf(round)
 /** The player's place in a round, counted as `slots` are: halved with each win. */
 const playerPlace = (view: TournamentView, round: number) => view.slots.findIndex(s => s.kind === 'player') >> round
 
+/** Whether the player's round is closed for good: how all of it ended can be told. */
+export const isRoundSettled = (view: TournamentView) =>
+    view.status === 'champion' || (view.status === 'eliminated' && view.eliminationIsFinal === true)
+
+/**
+ * How the player's own match of a round ended. Where they stand is what counts: a result
+ * that says otherwise (a save that contradicts itself) is left out, score included.
+ */
+function ownResult(view: TournamentView, round: number): TournamentResult | null {
+    const current = roundIndex(view.currentRound)
+    if (round > current || (round === current && view.status === 'active')) return null
+    const place = playerPlace(view, round)
+    const result = view.results[TOURNAMENT_ROUNDS[round]][place >> 1]
+    const won = round < current || view.status === 'champion'
+    return result && (result.winner === (place % 2 === 0 ? 'home' : 'away')) === won ? result : null
+}
+
 /** Who takes a place in a round, up to the player's: the winner of the match that leads to it. */
 function occupant(view: TournamentView, round: number, place: number): TournamentParticipant | null {
     if (round === 0) return view.slots[place] ?? null
@@ -76,20 +99,21 @@ function occupant(view: TournamentView, round: number, place: number): Tournamen
 /**
  * The matches of a round, as the player may see them, whatever the app already knows. After
  * the round they are in, neither who plays nor how it ended. In that round, who meets whom
- * but no result until they play their own: the winner next to them is their next rival.
+ * but only their own result until it is closed: the winner next to them is their next rival.
  */
 export function tournamentRound(view: TournamentView, round: TournamentRound): TournamentMatch[] {
     const at = roundIndex(round)
     const current = roundIndex(view.currentRound)
     const revealed = at <= current
-    const played = at < current || (at === current && view.status !== 'active')
-    const own = revealed || view.status === 'active' ? playerPlace(view, at + 1) : -1
+    const told = at < current || (at === current && isRoundSettled(view))
+    const mine = playerPlace(view, 0) < 0 ? -1 : playerPlace(view, at + 1)
+    const own = revealed || view.status === 'active' ? mine : -1
     return Array.from({ length: 8 >> at }, (_, index) => ({
         round,
         index,
         home: revealed ? occupant(view, at, index * 2) : null,
         away: revealed ? occupant(view, at, index * 2 + 1) : null,
-        result: played ? view.results[round][index] ?? null : null,
+        result: index === mine ? ownResult(view, at) : told ? view.results[round][index] ?? null : null,
         isPlayerMatch: index === own,
     }))
 }
@@ -103,7 +127,7 @@ export function tournamentPath(view: TournamentView): TournamentPathStep[] {
         const place = playerPlace(view, at)
         const rival = occupant(view, at, place ^ 1)
         if (at === current && view.status === 'active') return { round, state: 'current', rival, score: null }
-        const result = view.results[round][place >> 1]
+        const result = ownResult(view, at)
         const [mine, theirs] = place % 2 === 0 ? [result?.home, result?.away] : [result?.away, result?.home]
         return {
             round,

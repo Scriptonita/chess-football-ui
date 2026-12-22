@@ -104,7 +104,36 @@ describe('tournamentPath', () => {
     })
 })
 
+describe('a save that contradicts itself', () => {
+    it.each([
+        ['a round behind the player kept as lost', view('quarter', 'active', { round16: away() }), 'round16', 'won'],
+        ['a round that knocked them out kept as won', view('quarter', 'eliminated', { quarter: home() }), 'quarter', 'lost'],
+        ['a final that crowned them kept as lost', view('final', 'champion', { final: away() }), 'final', 'won'],
+    ] as const)('%s: their place counts, and that result is left out', (_name, v, round, state) => {
+        expect(tournamentPath(v).find(s => s.round === round)).toMatchObject({ state, score: null })
+        expect(tournamentRound(v, round)[0].result).toBeNull()
+    })
+})
+
 describe('tournamentRound', () => {
+    // What is left of a lost match they are playing again.
+    it('leaves out a result of the match still to play', () => {
+        const v = view('quarter', 'active', { quarter: away() })
+        expect(tournamentRound(v, 'quarter')[0].result).toBeNull()
+        expect(tournamentPath(v)[1].score).toBeNull()
+    })
+
+    // They may retry the round: who won next to them would be who waits after it.
+    it('keeps the other results of the round hidden from an eliminated player, until the app says it is final', () => {
+        const v = view('quarter', 'eliminated', { quarter: away() })
+        for (const unsaid of [v, { ...v, eliminationIsFinal: false }]) {
+            expect(tournamentRound(unsaid, 'quarter').map(m => m.result)).toEqual([away(), null, null, null])
+        }
+        expect(tournamentRound({ ...v, eliminationIsFinal: true }, 'quarter').map(m => m.result)).toEqual(v.results.quarter)
+        // It says nothing of a round still to be played.
+        expect(tournamentRound({ ...view('quarter'), eliminationIsFinal: true }, 'quarter').every(m => m.result === null)).toBe(true)
+    })
+
     it('has 8, 4, 2 and 1 matches, in bracket order, one of them the player’s', () => {
         const v = view('final')
         expect(TOURNAMENT_ROUNDS.map(r => tournamentRound(v, r).length)).toEqual([8, 4, 2, 1])
@@ -124,7 +153,7 @@ describe('tournamentRound', () => {
     it('tells how the round ended once the player has played it, won or lost', () => {
         const v = view('quarter')
         expect(tournamentRound(v, 'round16').map(m => m.result)).toEqual(v.results.round16)
-        const lost = view('quarter', 'eliminated', { quarter: away() })
+        const lost = { ...view('quarter', 'eliminated', { quarter: away() }), eliminationIsFinal: true }
         expect(tournamentRound(lost, 'quarter').map(m => m.result)).toEqual(lost.results.quarter)
         const won = view('final', 'champion', { final: home(3, 2) })
         expect(tournamentRound(won, 'final')[0].result).toEqual(home(3, 2))

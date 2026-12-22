@@ -483,7 +483,9 @@ Pairings are derived from the results, never stored. Who plays after the player'
 round, and how it ended, comes back as null even if the app already filled it in: apps
 must not reveal a future rival from their own data. In the current round the pairings show,
 but no result does until the player has played their own match: the winner of the match next
-to theirs is their next rival.
+to theirs is their next rival. An eliminated player sees only their own result, in case they
+can retry the round; the app sets `eliminationIsFinal: true` when they cannot, and the rest
+shows. A result that contradicts where the player stands is left out.
 
 `<TournamentBracket view playerName botName? drawing? />` shows it one round at a time, open
 on the player's:

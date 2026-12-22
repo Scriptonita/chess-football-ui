@@ -109,11 +109,67 @@ describe('TournamentBracket', () => {
     })
 
     it('tells the match that was lost, and no place in the rounds after it', () => {
-        show(view('quarter', 'eliminated', { winner: 'away', home: 1, away: 3 }))
+        show({ ...view('quarter', 'eliminated', { winner: 'away', home: 1, away: 3 }), eliminationIsFinal: true })
         expect(matches()[0]).toHaveTextContent(/^bracket\.yourMatchbracket\.lost/)
+        expect(within(matches()[0]).getByText(B2.name).parentElement).toHaveTextContent('bracket.through3')
+        expect(matches()[1]).toHaveTextContent('bracket.through3')
         expect(screen.queryByText('bracket.currentRound')).toBeNull()
         pick('semi')
         expect(screen.queryByText('bracket.yourPlace')).toBeNull()
+        // That round is over: nothing is left to wait for.
+        expect(screen.queryByText('bracket.waiting')).toBeNull()
+    })
+
+    it('to a player who may retry, tells their defeat and nothing else of the round', () => {
+        show(view('quarter', 'eliminated', { winner: 'away', home: 1, away: 3 }))
+        expect(matches()[0]).toHaveTextContent('bracket.lost')
+        for (const m of matches().slice(1)) {
+            expect(m).toHaveTextContent('bracket.toBePlayed')
+            expect(m).not.toHaveTextContent('bracket.through')
+        }
+        pick('semi')
+        expect(screen.getByText('bracket.waiting')).toBeInTheDocument()
+    })
+
+    it('does not call to be played a match of a closed round whose result was lost', () => {
+        const v = view('quarter', 'eliminated', { winner: 'away', home: 1, away: 3 })
+        show({ ...v, eliminationIsFinal: true, results: { ...v.results, quarter: v.results.quarter.map((r, i) => i === 1 ? null : r) } })
+        expect(matches()[1]).not.toHaveTextContent('bracket.toBePlayed')
+    })
+
+    it.each([
+        ['won', 'round16', view('quarter')],
+        ['lost', 'quarter', view('quarter', 'eliminated')],
+    ] as const)('a match %s whose save says the opposite marks one winner, and no score', (state, round, v) => {
+        show({ ...v, results: { ...v.results, [round]: [{ winner: state === 'won' ? 'away' : 'home', home: 7, away: 8 }, ...v.results[round].slice(1)] } })
+        pick(round)
+        const own = matches()[0]
+        expect(own).toHaveTextContent(`bracket.${state}`)
+        expect(own).not.toHaveTextContent(/[78]/)
+        expect(within(own).getAllByText('bracket.through')).toHaveLength(1)
+        const winner = state === 'won' ? 'Delantera' : B2.name
+        expect(within(own).getByText(winner).parentElement).toHaveTextContent('bracket.through')
+    })
+
+    it('shows a team the catalog does not have by its id', () => {
+        const v = view('round16')
+        const stale = { kind: 'team', teamId: 'f99' } as unknown as TournamentParticipant
+        show({ ...v, slots: v.slots.map((s, i) => i === 3 ? stale : s) })
+        expect(screen.getByText('f99')).toBeInTheDocument()
+    })
+
+    it('can be told by eye without the colours: border, tick and current round; and the avatars are not read', () => {
+        show(view('quarter'))
+        const [own, other] = matches()
+        expect(own).toHaveClass('border-accent-green-light')
+        expect(other).not.toHaveClass('border-accent-green-light')
+        const visible = screen.getAllByText('bracket.currentRound').filter(el => !el.classList.contains('sr-only'))
+        expect(visible).toHaveLength(1)
+        for (const avatar of [B2.avatar, B3.avatar]) expect(screen.getByText(avatar)).toHaveAttribute('aria-hidden', 'true')
+        expect(own.querySelector('.lucide-check')).toBeNull()
+        pick('round16')
+        for (const m of matches()) expect(m.querySelectorAll('.lucide-check')).toHaveLength(1)
+        expect(within(matches()[0]).getByText('Delantera').parentElement!.querySelector('.lucide-check')).not.toBeNull()
     })
 
     it('a win kept without its score is still a win', () => {
