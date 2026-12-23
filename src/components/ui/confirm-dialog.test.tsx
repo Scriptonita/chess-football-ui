@@ -150,7 +150,7 @@ describe('ConfirmDialog, the second press of a double tap', () => {
 
   function press(target: Element, { by = 'touch', at, x = 100, y = 100, detail = 1 }: { by?: string; at: number; x?: number; y?: number; detail?: number }) {
     if (detail > 0) fireEvent(target, Object.assign(new MouseEvent('pointerdown', { bubbles: true }), { pointerType: by }))
-    const click = new MouseEvent('click', { bubbles: true, detail, clientX: detail && x, clientY: detail && y })
+    const click = new MouseEvent('click', { bubbles: true, detail, clientX: x, clientY: y })
     Object.defineProperty(click, 'timeStamp', { value: at })
     fireEvent(target, click)
   }
@@ -196,6 +196,7 @@ describe('ConfirmDialog, the second press of a double tap', () => {
     const { onConfirm } = ask()
     press(confirm(), { by: 'mouse', at: OPENED + 100 })
     expect(onConfirm).toHaveBeenCalledTimes(1)
+    // Right after a touch and in the same place, a key is still an answer.
     press(backdrop().querySelector('h2')!, { at: OPENED + 150 })
     press(confirm(), { at: OPENED + 200, detail: 0 })
     expect(onConfirm).toHaveBeenCalledTimes(2)
