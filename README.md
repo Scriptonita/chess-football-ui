@@ -171,10 +171,12 @@ sentence: a new one fails to compile in `i18n/index.tsx`.
 Who the player faces, without taking room from the board (Story 8.3, RI-36, UX-DR-I4).
 
 - `RivalView` is the view type a client fills in: `{ kind: 'bot', name, difficulty,
-  description?, avatar? }` or `{ kind: 'human', name, avatarUrl?, headToHead? }`. A bot
+  description?, avatar? }` or `{ kind: 'human', name, avatarUrl?, history?, action? }`. A bot
   comes from the engine's catalog with `botRivalView(getBotById(id), displayName?)`; the
   client composes nothing. A bot's `avatar` is an emoji or a picture's address.
-  `headToHead` is there for Story 12.5 and shows nothing yet.
+  `history` is how it went before against a human, already translated by the client:
+  `short` takes the place of the kind on the card and `text` goes in the dialog, where its
+  two lines are kept from the start. Pass a `text` while it is being read, too.
 - Pass the same `rival` to `MatchPanel` and `CompactScoreboard`. `GameLayout` decides
   where it goes (`layout.rivalCard`, `data-rival-card`):
   - a `RivalCard` above the panel, between the scoreboard and the actions beside the
