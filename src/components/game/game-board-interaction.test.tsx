@@ -360,6 +360,13 @@ describe('GameBoard on a real position — a pass already used is explained, not
     expect(cellAt(store().boardState!.pieces.find(p => p.id === queen)!.pos).getAttribute('aria-label')).toContain('square.passUsed')
   })
 
+  it('keeps the reason under a dialog opened meanwhile: the board layers its own', () => {
+    const queen = passedAndMoved()
+    renderBoard()
+    select(queen)
+    expect(screen.getByTestId('pass-used-reason').closest('.isolate')).toBe(screen.getByTestId('board-root'))
+  })
+
   it('offers passes to a holder that has not passed (the control of the above)', () => {
     renderBoard()
     selectHolder()

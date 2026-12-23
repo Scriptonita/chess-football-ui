@@ -725,7 +725,9 @@ export default function GameBoard({ userSide, perspective, showCoordinates = fal
                 // the webapp's darker grass and visibly wrong against the
                 // CrazyGames pitch. It is a token now (see README). Same frame at
                 // every size: its 4 px are part of the layout's arithmetic.
-                "mx-auto bg-field-frame overflow-hidden rounded-xl shadow-2xl border-4 border-field-frame",
+                // Its layers are its own (`isolate`): what shows over a square never
+                // shows over a dialog.
+                "isolate mx-auto bg-field-frame overflow-hidden rounded-xl shadow-2xl border-4 border-field-frame",
                 frameWidth === undefined && "w-full",
                 !showCoordinates && className,
             )}
