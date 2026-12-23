@@ -6,6 +6,7 @@ import { useGameT, type GameTranslator } from '../../i18n'
 import { useDialogA11y } from '../../lib/use-dialog-a11y'
 import { cn } from '../../lib/utils'
 import { useGameStore } from '../../store/use-game-store'
+import { Button } from '../ui/button'
 import { useGameLayout } from './game-layout'
 
 export type BotDifficulty = BotPersona['difficulty']
@@ -16,10 +17,14 @@ export type BotDifficulty = BotPersona['difficulty']
  * A bot comes from the engine's catalog (`botRivalView`); a human carries what the
  * client knows of them. Head-to-head figures arrive with Story 12.5: the field is
  * here so the card can take them, and nothing is shown without them.
+ *
+ * `action` is something to do about a human rival, like resigning: only in the dialog,
+ * after its close button and apart from it. Pressing it closes the dialog first, so the
+ * host can ask before doing anything.
  */
 export type RivalView =
     | { kind: 'bot', name: string, difficulty: BotDifficulty, description?: string, avatar?: string }
-    | { kind: 'human', name: string, avatarUrl?: string | null, headToHead?: { played: number, rivalWins: number } | null }
+    | { kind: 'human', name: string, avatarUrl?: string | null, headToHead?: { played: number, rivalWins: number } | null, action?: { label: string, onClick: () => void } }
 
 /** A bot's card straight from its catalog entry; `name` overrides a display name. */
 export function botRivalView(bot: Pick<BotPersona, 'name' | 'difficulty' | 'description' | 'avatar'>, name?: string): RivalView {
@@ -98,6 +103,7 @@ export function RivalDialog({ rival, open, onClose, returnFocus }: {
 
     if (!open || typeof document === 'undefined') return null
     const extra = rival.kind === 'bot' ? rival.description : undefined
+    const action = rival.kind === 'human' ? rival.action : undefined
     // On the page itself: inside the panel, an ancestor's transform or overflow would
     // clip a fixed overlay to the panel.
     return createPortal(
@@ -129,6 +135,18 @@ export function RivalDialog({ rival, open, onClose, returnFocus }: {
                 >
                     {t('rivalCard.close')}
                 </button>
+                {action && (
+                    <div className="mt-2 pt-4 border-t border-border-subtle">
+                        <Button
+                            data-testid="rival-action"
+                            variant="destructive"
+                            className="w-full h-auto py-2 whitespace-normal"
+                            onClick={() => { onClose(); action.onClick() }}
+                        >
+                            {action.label}
+                        </Button>
+                    </div>
+                )}
             </div>
         </div>,
         document.body,
