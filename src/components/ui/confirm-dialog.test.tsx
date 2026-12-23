@@ -1,4 +1,4 @@
-import { describe, it, expect, vi } from 'vitest'
+import { afterEach, beforeEach, describe, it, expect, vi } from 'vitest'
 import { render, screen, fireEvent } from '@testing-library/react'
 import { ConfirmDialog } from './confirm-dialog'
 
@@ -138,27 +138,76 @@ describe('ConfirmDialog', () => {
     expect(onCancel).toHaveBeenCalledOnce()
     expect(onDismiss).toHaveBeenCalledTimes(2)
   })
+})
 
-  it('nor is the second touch of a double tap, which Safari counts as a click of its own', () => {
-    const now = vi.spyOn(performance, 'now').mockReturnValue(1_000)
+describe('ConfirmDialog, the second press of a double tap', () => {
+  // WebKit gives each touch a click count of its own: only when and where it lands tell
+  // the second one from an answer.
+  const OPENED = 1_000
+  let now: ReturnType<typeof vi.spyOn>
+  beforeEach(() => { now = vi.spyOn(performance, 'now').mockReturnValue(OPENED) })
+  afterEach(() => { now.mockRestore() })
+
+  function press(target: Element, { by = 'touch', at, x = 100, y = 100, detail = 1 }: { by?: string; at: number; x?: number; y?: number; detail?: number }) {
+    if (detail > 0) fireEvent(target, Object.assign(new MouseEvent('pointerdown', { bubbles: true }), { pointerType: by }))
+    const click = new MouseEvent('click', { bubbles: true, detail, clientX: detail && x, clientY: detail && y })
+    Object.defineProperty(click, 'timeStamp', { value: at })
+    fireEvent(target, click)
+  }
+  /** As the screens do: a press on a button at (100, 100) opens the dialog. */
+  function ask(opener: Parameters<typeof press>[1] | null = { at: OPENED - 20 }) {
     const onConfirm = vi.fn()
     const onCancel = vi.fn()
-    render(<ConfirmDialog {...props} onConfirm={onConfirm} onCancel={onCancel} />)
-    const press = (target: Element, pointerType: string, at: number) => {
-      fireEvent(target, Object.assign(new MouseEvent('pointerdown', { bubbles: true }), { pointerType }))
-      const click = new MouseEvent('click', { bubbles: true, detail: 1 })
-      Object.defineProperty(click, 'timeStamp', { value: at })
-      fireEvent(target, click)
-    }
-    const confirm = screen.getByRole('button', { name: 'End turn' })
-    press(confirm, 'touch', 1_300)
-    press(screen.getByRole('dialog').parentElement!, 'touch', 1_300)
+    if (opener) press(document.body, opener)
+    const { rerender } = render(<ConfirmDialog {...props} onConfirm={onConfirm} onCancel={onCancel} />)
+    const show = (open: boolean) => rerender(<ConfirmDialog {...props} open={open} onConfirm={onConfirm} onCancel={onCancel} />)
+    return { onConfirm, onCancel, show }
+  }
+  const confirm = () => screen.getByRole('button', { name: 'End turn' })
+  const backdrop = () => screen.getByRole('dialog').parentElement!
+
+  for (const by of ['touch', 'pen']) {
+    it(`${by}: where the first one landed, or a finger's miss away, it answers nothing`, () => {
+      const { onConfirm, onCancel } = ask({ by, at: OPENED - 20 })
+      press(confirm(), { by, at: OPENED + 300 })
+      press(confirm(), { by, at: OPENED + 490, x: 160, y: 170 })
+      press(backdrop(), { by, at: OPENED + 300 })
+      expect(onConfirm).not.toHaveBeenCalled()
+      expect(onCancel).not.toHaveBeenCalled()
+      press(confirm(), { by, at: OPENED + 600 })
+      expect(onConfirm).toHaveBeenCalledOnce()
+    })
+  }
+
+  it('a quick answer somewhere else is an answer', () => {
+    const { onConfirm } = ask()
+    press(confirm(), { at: OPENED + 100, y: 410 })
+    expect(onConfirm).toHaveBeenCalledOnce()
+  })
+
+  it('when no press is known to have opened it, a quick touch anywhere answers nothing', () => {
+    // The last press is an old one: the keyboard, or something that took its time, opened it.
+    const { onConfirm } = ask({ at: OPENED - 5_000 })
+    press(confirm(), { at: OPENED + 100, y: 410 })
     expect(onConfirm).not.toHaveBeenCalled()
-    expect(onCancel).not.toHaveBeenCalled()
-    // A touch once the question has been there to read, or a mouse, which counts its clicks.
-    press(confirm, 'touch', 1_600)
-    press(confirm, 'mouse', 1_300)
+  })
+
+  it('a mouse counts its own clicks, and the keyboard is no press: both answer at once', () => {
+    const { onConfirm } = ask()
+    press(confirm(), { by: 'mouse', at: OPENED + 100 })
+    expect(onConfirm).toHaveBeenCalledTimes(1)
+    press(backdrop().querySelector('h2')!, { at: OPENED + 150 })
+    press(confirm(), { at: OPENED + 200, detail: 0 })
     expect(onConfirm).toHaveBeenCalledTimes(2)
-    now.mockRestore()
+  })
+
+  it('a dialog that stays mounted is on guard each time it opens', () => {
+    const { onConfirm, show } = ask()
+    show(false)
+    now.mockReturnValue(OPENED + 60_000)
+    press(document.body, { at: OPENED + 59_980 })
+    show(true)
+    press(confirm(), { at: OPENED + 60_300 })
+    expect(onConfirm).not.toHaveBeenCalled()
   })
 })

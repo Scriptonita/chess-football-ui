@@ -3,8 +3,21 @@ import { cn } from '../../lib/utils'
 import { useDialogA11y } from '../../lib/use-dialog-a11y'
 import { Button } from './button'
 
-/** The longest wait between the two touches of a double tap. */
+/** The longest wait between the two touches of a double tap, and how far apart they may
+ *  land (the distance Android allows). */
 const DOUBLE_TAP_MS = 500
+const DOUBLE_TAP_PX = 100
+
+interface Press { x: number; y: number; at: number }
+
+/** The last press on the page. A dialog is often mounted by the press that opens it, too
+ *  late to listen for it. */
+let lastPress: Press | null = null
+if (typeof window !== 'undefined') {
+  window.addEventListener('click', e => {
+    if (e.detail > 0) lastPress = { x: e.clientX, y: e.clientY, at: e.timeStamp }
+  }, true)
+}
 
 interface ConfirmDialogProps {
   open: boolean
@@ -41,18 +54,27 @@ export function ConfirmDialog({ open, eyebrow, title, description, confirmLabel,
 
   // The second press of a double click on what opened the dialog lands on whatever has
   // just appeared under it: it answers nothing. A mouse counts its clicks; WebKit gives
-  // each touch a count of its own, so a touch is told by how soon it comes.
-  const openedAt = useRef(0)
-  const touched = useRef(false)
-  useEffect(() => { if (open) openedAt.current = performance.now() }, [open])
-  const isSecondPress = (e: MouseEvent) =>
-    e.detail > 1 || (e.detail === 1 && touched.current && e.timeStamp - openedAt.current < DOUBLE_TAP_MS)
+  // each touch a count of its own, so a touch is told by how soon and how near it comes.
+  // With no recent press to compare with, soon is enough.
+  const opened = useRef<{ at: number; by: Press | null }>({ at: 0, by: null })
+  const byMouse = useRef(true)
+  useEffect(() => {
+    if (!open) return
+    const at = performance.now()
+    opened.current = { at, by: lastPress && at - lastPress.at < DOUBLE_TAP_MS ? lastPress : null }
+  }, [open])
+  const isSecondPress = (e: MouseEvent) => {
+    if (e.detail !== 1) return e.detail > 1
+    const { at, by } = opened.current
+    if (byMouse.current || e.timeStamp - at >= DOUBLE_TAP_MS) return false
+    return !by || Math.hypot(e.clientX - by.x, e.clientY - by.y) <= DOUBLE_TAP_PX
+  }
 
   if (!open) return null
   return (
     <div
       className="fixed inset-0 z-50 flex items-center justify-center bg-black/60 backdrop-blur-sm"
-      onPointerDownCapture={e => { touched.current = e.pointerType === 'touch' }}
+      onPointerDownCapture={e => { byMouse.current = e.pointerType === 'mouse' }}
       onClickCapture={e => { if (isSecondPress(e)) e.stopPropagation() }}
       onClick={onDismiss}
     >
