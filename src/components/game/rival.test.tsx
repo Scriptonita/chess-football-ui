@@ -1,4 +1,5 @@
 import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest'
+import { useState } from 'react'
 import { act, render, screen, fireEvent } from '@testing-library/react'
 import { STARTER_BOT } from '@scriptonita/chess-football-engine'
 import { RivalCard, botRivalView, type RivalView } from './rival'
@@ -121,6 +122,41 @@ describe('RivalCard and its dialog', () => {
         render(withI18n(<RivalCard rival={{ kind: 'human', name: 'Ana', headToHead: { played: 3, rivalWins: 1 } }} />))
         fireEvent.click(screen.getByTestId('rival-card'))
         expect(screen.getByRole('dialog').textContent).toBe('ArivalCard.kind.humanAnarivalCard.close')
+    })
+
+    it('keeps what can be done about the rival in the dialog, last, and closes before doing it', () => {
+        const done: string[] = []
+        const action = { label: 'Rendirse', onClick: () => done.push(screen.queryByTestId('rival-dialog') ? 'over the dialog' : 'asked') }
+        render(withI18n(<RivalCard rival={{ kind: 'human', name: 'Ana', action }} />))
+        expect(screen.queryByText('Rendirse')).toBeNull()
+        const card = screen.getByTestId('rival-card')
+        fireEvent.click(card)
+        const buttons = [...screen.getByRole('dialog').querySelectorAll('button')]
+        expect(buttons.map(b => b.textContent)).toEqual(['rivalCard.close', 'Rendirse'])
+        expect(buttons[0]).toHaveFocus()
+        expect(done).toEqual([])
+        fireEvent.click(buttons[1])
+        expect(done).toHaveLength(1)
+        expect(screen.queryByRole('dialog')).toBeNull()
+        expect(card).toHaveFocus()
+    })
+
+    it('hands the keyboard over to the question the action opens, and gets the focus back after', () => {
+        function Host() {
+            const [asking, setAsking] = useState(false)
+            return withI18n(<>
+                <RivalCard rival={{ kind: 'human', name: 'Ana', action: { label: 'Rendirse', onClick: () => setAsking(true) } }} />
+                <ConfirmDialog open={asking} safeDefault title="¿Rendirte?" confirmLabel="Sí" cancelLabel="No" onConfirm={() => {}} onCancel={() => setAsking(false)} />
+            </>)
+        }
+        render(<Host />)
+        fireEvent.click(screen.getByTestId('rival-card'))
+        fireEvent.click(screen.getByRole('button', { name: 'Rendirse' }))
+        expect(screen.getAllByRole('dialog')).toHaveLength(1)
+        expect(screen.getByRole('button', { name: 'No' })).toHaveFocus()
+        fireEvent.keyDown(document, { key: 'Escape' })
+        expect(screen.queryByRole('dialog')).toBeNull()
+        expect(screen.getByTestId('rival-card')).toHaveFocus()
     })
 
     it('gives the focus back to the card even when a click did not focus it (Safari)', () => {

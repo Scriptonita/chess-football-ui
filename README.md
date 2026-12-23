@@ -195,6 +195,11 @@ Who the player faces, without taking room from the board (Story 8.3, RI-36, UX-D
 - `useDialogA11y` takes `returnFocus`, and its dialogs stack: only the last one opened
   answers Tab and Escape. `isModalOpen()` tells other Escape listeners to stand aside.
 
+- A human's `action` (`{ label, onClick }`) is one thing to do about them, like resigning a
+  duel: last in the dialog, apart from its close button, in the danger colour. Pressing it
+  closes the dialog and then calls `onClick`: the host asks with `ConfirmDialog`, which gets
+  the focus and gives it back to the card.
+
 New `game` keys: `rivalCard.viewCard`, `rivalCard.viewData`, `rivalCard.kind.bot`
 (`{level}`), `rivalCard.kind.human`, `rivalCard.close` and
 `rivalCard.level.{beginner,intermediate,advanced,expert,legendary}` (every difficulty the
@@ -357,6 +362,7 @@ const store = useGameStore.getState()
 store.reset()
 store.setBoardState(initialBoard)   // a board from outside: origin 'projection'
 store.setAuthority('local')         // guest training, the CrazyGames SPA, own moves in a duel
+store.setAuthority(null)            // taken back: nothing plays, by any path, until it is set again
 ```
 
 Save the player's moves from `onLocalMoveAccepted`, not from every `boardState` change.
