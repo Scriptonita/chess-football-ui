@@ -17,6 +17,22 @@ describe('useGameStore — initial state & setters', () => {
     expect(s.interactionMode).toBeNull()
   })
 
+  it('plays nothing while the authority is taken back, and plays again once it returns', () => {
+    const bs = getInitialBoardState('white')
+    const rook = bs.pieces.find(p => p.side === 'white' && p.type === 'rook')!
+    const to = getValidMoves(rook, bs)[0]
+    useGameStore.setState({ boardState: bs, selectedPieceId: rook.id })
+    const s = useGameStore.getState()
+    s.setAuthority(null)
+    s.movePiece(rook.id, to)
+    s.passBall({ x: 5, y: 5 })
+    s.endTurn()
+    expect(useGameStore.getState().boardState).toBe(bs)
+    s.setAuthority('local')
+    s.movePiece(rook.id, to)
+    expect(useGameStore.getState().boardState).not.toBe(bs)
+  })
+
   it('setBoardState / setSelectedPieceId / setInteractionMode update state', () => {
     const bs = getInitialBoardState('white')
     useGameStore.getState().setBoardState(bs)

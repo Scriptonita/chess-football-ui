@@ -362,6 +362,7 @@ const store = useGameStore.getState()
 store.reset()
 store.setBoardState(initialBoard)   // a board from outside: origin 'projection'
 store.setAuthority('local')         // guest training, the CrazyGames SPA, own moves in a duel
+store.setAuthority(null)            // taken back: nothing plays, by any path, until it is set again
 ```
 
 Save the player's moves from `onLocalMoveAccepted`, not from every `boardState` change.

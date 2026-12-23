@@ -75,8 +75,12 @@ interface GameStore {
     setBoardState: (state: BoardState) => void
     setSelectedPieceId: (id: string | null) => void
     setInteractionMode: (mode: 'move' | 'pass' | null) => void
-    /** Declare who decides this match; actions are rejected until it is set. */
-    setAuthority: (authority: GameAuthority) => void
+    /**
+     * Declare who decides this match; actions are rejected until it is set. Null takes it
+     * back: while a client shows what happened elsewhere, or once the match is over, no
+     * path (board, panel, keyboard) can play.
+     */
+    setAuthority: (authority: GameAuthority | null) => void
     /** Return the store to its initial state, authority included. */
     reset: () => void
     movePiece: (pieceId: string, to: Position) => void
