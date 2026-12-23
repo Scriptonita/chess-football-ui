@@ -168,15 +168,16 @@ export function MatchPanel({
         <div
             ref={rootRef}
             data-testid="match-panel"
-            className={cn('flex flex-col gap-3 rounded-xl bg-bg-secondary border border-border-subtle p-3', className)}
+            className={cn('flex flex-col gap-3 rounded-xl bg-bg-secondary border border-border-subtle p-[12px]', className)}
         >
-            <div className="flex items-center gap-2 min-w-0">
+            {/* Padding and gaps in px: with the text enlarged the words need that room. */}
+            <div className="flex items-center gap-[8px] min-w-0">
                 <button
                     type="button"
                     onClick={back.onClick}
                     // «Volver · Menú»: says it leaves, and holds the visible text (WCAG 2.5.3).
                     aria-label={`${t('back.verb')} · ${back.label}`}
-                    className="h-11 px-2.5 -ml-1 shrink-0 flex items-center gap-1.5 rounded-md font-inter text-sm font-semibold text-fg-secondary hover:text-fg-primary transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent-green"
+                    className="h-11 px-[10px] -ml-1 shrink-0 flex items-center gap-1.5 rounded-md font-inter text-sm font-semibold text-fg-secondary hover:text-fg-primary transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent-green"
                 >
                     {back.icon ?? <ArrowLeft size={18} aria-hidden="true" />}
                     {back.label}
@@ -361,7 +362,7 @@ function HistoryButton({ open, controls, userSide, rivalName, onClick, ref }: Hi
             aria-controls={open ? controls : undefined}
             title={label}
             data-testid="match-history-button"
-            className="h-11 flex-1 min-w-0 flex items-center justify-end gap-1 px-2 rounded-md font-inter text-xs text-fg-secondary hover:text-fg-primary hover:bg-bg-surface transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent-green"
+            className="h-11 flex-1 min-w-0 flex items-center justify-end gap-1 px-[8px] rounded-md font-inter text-xs text-fg-secondary hover:text-fg-primary hover:bg-bg-surface transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent-green"
         >
             <span className="truncate">{label}</span>
             <span className="sr-only">{`, ${t('history.viewAll')}`}</span>

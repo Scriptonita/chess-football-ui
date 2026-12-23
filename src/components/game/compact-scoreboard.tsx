@@ -48,7 +48,8 @@ export function CompactScoreboard({ userSide, goalTarget, score: scoreOverride, 
     return (
         <div
             data-testid="compact-scoreboard"
-            className={cn('w-full rounded-xl bg-bg-surface border border-border-subtle px-4 py-2', className)}
+            // Its gaps are px: with the text enlarged the words need that room.
+            className={cn('w-full rounded-xl bg-bg-surface border border-border-subtle px-[16px] py-2', className)}
         >
             {/* Read as one sentence: cell by cell, "0" "–" "1" says nothing about whose
                 goal is whose. */}
@@ -57,7 +58,7 @@ export function CompactScoreboard({ userSide, goalTarget, score: scoreOverride, 
             </p>
             {/* The sentence above says it all: each part is hidden, but for the rival
                 button, which is a control of its own. */}
-            <div className="grid grid-cols-[1fr_auto_1fr] items-center gap-3">
+            <div className="grid grid-cols-[1fr_auto_1fr] items-center gap-[12px]">
                 <SideLabel label={t('scoreboard.you')} side={userSide} />
                 <div className="flex flex-col items-center" aria-hidden="true">
                     <span className="font-anton text-2xl leading-none text-fg-primary tabular-nums whitespace-nowrap">

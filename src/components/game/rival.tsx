@@ -196,7 +196,7 @@ export function RivalInfoButton({ rival, label, className }: { rival: RivalView,
                 aria-expanded={open}
                 aria-label={`${t('scoreboard.rival')} · ${t('rivalCard.viewData')}`}
                 className={cn(
-                    'min-w-11 min-h-11 -my-2 px-1.5 flex items-center justify-end gap-1 rounded-md',
+                    'min-w-[44px] min-h-11 -my-2 px-[6px] flex items-center justify-end gap-1 rounded-md',
                     'hover:bg-bg-surface-elevated focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent-green',
                     className,
                 )}
