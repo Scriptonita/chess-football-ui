@@ -203,6 +203,7 @@ export function MatchPanel({
                 that says whose turn it is. */}
             <TurnStatus
                 isMyTurn={isMyTurn}
+                userSide={userSide}
                 kingMustRelease={kingMustRelease}
                 waitingLabel={waitingLabel}
                 error={turnError}
