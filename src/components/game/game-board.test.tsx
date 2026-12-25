@@ -693,8 +693,8 @@ describe('GameBoard — icon buttons meet the 44px target', () => {
     useGameStore.setState({ boardState: getInitialBoardState('white') })
     render(withI18n(<GameBoard userSide="white" />))
     const btn = screen.getByRole('button', { name: 'shortcuts.buttonLabel' })
-    expect(btn.className).toContain('w-11')
-    expect(btn.className).toContain('h-11')
+    expect(btn.className).toContain('w-[44px]')
+    expect(btn.className).toContain('h-[44px]')
   })
 })
 

@@ -151,7 +151,7 @@ function HistoryRow({ entry, isLatest }: HistoryRowProps) {
             />
             <span className="truncate flex-1">{label}</span>
             {entry.type === 'goal' && (
-                <span className="font-anton text-[10px] tracking-[1px] uppercase text-accent-green">
+                <span className="font-anton text-[10px] tracking-[1px] uppercase text-accent-green-light">
                     GOL
                 </span>
             )}

@@ -81,6 +81,23 @@ describe('GameLayout (UX-DR-I2, Story 8.1)', () => {
     expect(boardWidth()).toBeGreaterThan(355)
   })
 
+  it('gives the board and what the app lays over it one set of layers, apart from the rest', () => {
+    render(
+      <GameLayout
+        scoreboard={<CompactScoreboard userSide="white" goalTarget={3} />}
+        board={<div><GameBoard userSide="white" toolbar={false} /><p data-testid="hint">hint</p></div>}
+        panel={<div data-testid="panel">panel</div>}
+      />,
+    )
+    const slot = screen.getByTestId('game-layout-board')
+    expect(slot).toHaveClass('isolate')
+    // Shared: isolated on its own, the board's choice (z-60) would be under the hint.
+    expect(screen.getByTestId('hint').closest('.isolate')).toBe(slot)
+    expect(screen.getByRole('grid').closest('.isolate')).toBe(slot)
+    // Not over a dialog, which is opened from the panel or over the whole layout.
+    expect(screen.getByTestId('panel').closest('.isolate')).toBeNull()
+  })
+
   it('keeps the panel and the scoreboard mounted, with the focus, across a side/top switch', () => {
     let mounts = 0
     function Panel() {

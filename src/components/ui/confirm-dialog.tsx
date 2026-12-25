@@ -97,10 +97,11 @@ export function ConfirmDialog({ open, eyebrow, title, description, confirmLabel,
         {eyebrow && <p className="font-inter text-xs font-semibold uppercase tracking-wider text-fg-muted -mb-3">{eyebrow}</p>}
         <h2 id={titleId} className="font-anton text-lg text-fg-primary uppercase tracking-wide">{title}</h2>
         {description && <p id={descId} className="font-inter text-sm text-fg-secondary">{description}</p>}
-        {/* One under the other when their words do not fit side by side. */}
+        {/* One under the other when their words do not fit side by side; and with the text
+            enlarged, on as many lines as the words of each need. */}
         <div className="flex flex-wrap gap-2 pt-1">
-          <Button variant={safeDefault ? 'primary' : 'secondary'} className="flex-1" onClick={onCancel}>{cancelLabel}</Button>
-          <Button variant={safeDefault ? 'secondary' : 'primary'} className="flex-1" onClick={onConfirm}>{confirmLabel}</Button>
+          <Button variant={safeDefault ? 'primary' : 'secondary'} className="flex-auto h-auto min-h-12 py-1 whitespace-normal" onClick={onCancel}>{cancelLabel}</Button>
+          <Button variant={safeDefault ? 'secondary' : 'primary'} className="flex-auto h-auto min-h-12 py-1 whitespace-normal" onClick={onConfirm}>{confirmLabel}</Button>
         </div>
       </div>
     </div>

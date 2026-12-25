@@ -1,4 +1,5 @@
 import { Crown, Zap } from 'lucide-react'
+import type { Side } from '@scriptonita/chess-football-engine'
 import { useGameStore, DEFAULT_MAX_AP } from '../../store/use-game-store'
 import { cn } from '../../lib/utils'
 import { isKickoffTurn } from '../../lib/match-notice'
@@ -6,6 +7,8 @@ import { useGameT } from '../../i18n'
 
 interface TurnStatusProps {
     isMyTurn: boolean
+    /** Which side the player has: tells a turn that has just come back from the rival's. */
+    userSide?: Side | null
     /** Replaces "Turno del rival" (e.g. "El rival está pensando…"). */
     waitingLabel?: string
     /** Off turn, what went wrong (a bot turn that failed): said in the danger colour. */
@@ -25,12 +28,15 @@ interface TurnStatusProps {
  * «⚡ 4/5 PA», or the rival's turn. It is the live region that announces whose turn
  * it is, so it stays mounted; the action points only show on the player's turn.
  */
-export function TurnStatus({ isMyTurn, waitingLabel, error, kingMustRelease = false, notice, className }: TurnStatusProps) {
+export function TurnStatus({ isMyTurn, userSide, waitingLabel, error, kingMustRelease = false, notice, className }: TurnStatusProps) {
     const t = useGameT()
     const boardState = useGameStore(s => s.boardState)
     if (!boardState) return null
 
     const { actionPoints, turnNumber } = boardState
+    // The rival's last action hands the turn over on the board, and the player gets it once
+    // that action has landed. Until then the row is still about the turn that is ending.
+    const rivalTurn = boardState.turn === userSide ? Math.max(1, turnNumber - 1) : turnNumber
     const max = boardState.maxActionPoints ?? DEFAULT_MAX_AP
     const failed = !isMyTurn && !!error
     // An error is what the row must show: a notice waits behind it.
@@ -38,7 +44,7 @@ export function TurnStatus({ isMyTurn, waitingLabel, error, kingMustRelease = fa
     // The kick-off after a goal is its own moment: «Tu turno · Saque» (Story 8.8).
     const label = isMyTurn
         ? (isKickoffTurn(boardState) ? t('turnStatus.yoursKickoff') : t('turnStatus.yours', { n: turnNumber }))
-        : failed ? error : waitingLabel ?? t('turnStatus.rival', { n: turnNumber })
+        : failed ? error : waitingLabel ?? t('turnStatus.rival', { n: rivalTurn })
 
     return (
         <div data-testid="turn-status" className={cn('flex items-center justify-between gap-3 min-h-6', className)}>
@@ -50,7 +56,7 @@ export function TurnStatus({ isMyTurn, waitingLabel, error, kingMustRelease = fa
                 title={failed ? error : undefined}
                 className={cn(
                     'font-inter text-sm font-semibold truncate',
-                    isMyTurn ? 'text-accent-green' : failed ? 'text-danger' : 'text-fg-muted',
+                    isMyTurn ? 'text-accent-green-light' : failed ? 'text-danger' : 'text-fg-muted',
                     shown && 'sr-only',
                 )}
             >
