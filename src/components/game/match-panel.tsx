@@ -26,6 +26,8 @@ export interface MatchPanelAction {
     label: string
     onClick: () => void
     icon?: ReactNode
+    /** Already pressed and still on its way: it stays in place, and a press does nothing. */
+    busy?: boolean
 }
 
 export interface MatchPanelProps {
@@ -37,6 +39,12 @@ export interface MatchPanelProps {
     isMyTurn: boolean
     /** The turn row while it is not the player's turn, e.g. the bot thinking. */
     waitingLabel?: string
+    /**
+     * Said beside the player's turn while what they last did is not confirmed yet
+     * («Guardando…»). Seen, not announced: it comes and goes with every action. Off turn
+     * `waitingLabel` says it, and this only joins a notice that covers it (compact).
+     */
+    pendingLabel?: string | null
     /**
      * Off turn, what went wrong (a bot turn the service failed), said in the turn row
      * in the danger colour; `offTurnAction` then offers to retry in End turn's place.
@@ -93,7 +101,7 @@ export interface MatchPanelProps {
  * in the middle of a turn.
  */
 export function MatchPanel({
-    back, isMyTurn, waitingLabel, turnError, kingMustRelease = false, onEndTurn, offTurnAction, offTurnNote, userSide, rivalName: rivalNameProp, rival, context, className,
+    back, isMyTurn, waitingLabel, pendingLabel, turnError, kingMustRelease = false, onEndTurn, offTurnAction, offTurnNote, userSide, rivalName: rivalNameProp, rival, context, className,
 }: MatchPanelProps) {
     const rivalName = rivalNameProp ?? rival?.name
     const t = useGameT()
@@ -121,7 +129,7 @@ export function MatchPanel({
     const rootRef = useRef<HTMLDivElement>(null)
     const historyId = `${useId()}-history`
     const offTurn = !isMyTurn && !!offTurnAction
-    const endTurnInert = !isMyTurn && !offTurnAction
+    const endTurnInert = !isMyTurn && (!offTurnAction || !!offTurnAction.busy)
     const waitingNote = isMyTurn ? null : offTurnNote
     // Ending with action points left loses them: asked, with keeping on first. The
     // question belongs to its moment (side, turn, score): a board that jumps to a later
@@ -216,6 +224,7 @@ export function MatchPanel({
                 userSide={userSide}
                 kingMustRelease={kingMustRelease}
                 waitingLabel={waitingLabel}
+                pendingLabel={pendingLabel}
                 error={turnError}
                 // Where the card does not show it (compact, or a piece selected), the
                 // notice is seen in the turn's place.
@@ -263,7 +272,7 @@ export function MatchPanel({
                             onClick={(e) => {
                                 // The answer of the question may have been right over this
                                 // button: the second press of a double one is not for it.
-                                if (offTurn && isSecondPress(e)) return
+                                if (offTurn && (offTurnAction.busy || isSecondPress(e))) return
                                 if (offTurn) offTurnAction.onClick()
                                 else if (isMyTurn && pointsLeft > 0) setAskedAt(moment)
                                 else if (isMyTurn) onEndTurn()

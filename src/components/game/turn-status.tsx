@@ -11,6 +11,11 @@ interface TurnStatusProps {
     userSide?: Side | null
     /** Replaces "Turno del rival" (e.g. "El rival está pensando…"). */
     waitingLabel?: string
+    /**
+     * That what the player last did is not confirmed yet, beside their turn or beside the
+     * notice that takes the turn's place. Not announced.
+     */
+    pendingLabel?: string | null
     /** Off turn, what went wrong (a bot turn that failed): said in the danger colour. */
     error?: string | null
     /** The king holds the ball and must release it this turn: a crown joins the AP. */
@@ -28,7 +33,7 @@ interface TurnStatusProps {
  * «⚡ 4/5 PA», or the rival's turn. It is the live region that announces whose turn
  * it is, so it stays mounted; the action points only show on the player's turn.
  */
-export function TurnStatus({ isMyTurn, userSide, waitingLabel, error, kingMustRelease = false, notice, className }: TurnStatusProps) {
+export function TurnStatus({ isMyTurn, userSide, waitingLabel, pendingLabel, error, kingMustRelease = false, notice, className }: TurnStatusProps) {
     const t = useGameT()
     const boardState = useGameStore(s => s.boardState)
     if (!boardState) return null
@@ -68,6 +73,9 @@ export function TurnStatus({ isMyTurn, userSide, waitingLabel, error, kingMustRe
                 <span aria-hidden="true" data-testid="turn-notice" title={shown} className="font-inter text-sm font-semibold line-clamp-2 min-w-0 text-warning">
                     {shown}
                 </span>
+            )}
+            {pendingLabel && (isMyTurn || shown) && (
+                <span data-testid="turn-pending" className="ml-auto shrink-0 font-inter text-xs text-fg-muted">{pendingLabel}</span>
             )}
             {isMyTurn && (
                 <span

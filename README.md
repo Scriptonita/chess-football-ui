@@ -153,6 +153,12 @@ New `game` keys: `scoreboard.you`, `scoreboard.rival`, `scoreboard.firstTo` (`{g
   down: they belong to the answer that ended the turn.
 - `turnError` says, off turn, what went wrong (a bot turn the service failed) in the
   turn row, in the danger colour (`data-tone="danger"`).
+- `pendingLabel` says beside the player's turn that what they last did is not confirmed yet
+  (the web's «Guardando…» in a duel). It is not announced: it comes and goes with every
+  action. Off turn, `waitingLabel` says it in the turn's place; where a match notice covers
+  the turn (compact), this one shows beside the notice.
+- `offTurnAction.busy` leaves the button in its place, `aria-disabled`, while what it
+  started is on its way: pressing it again does nothing.
 - Each rival action that reaches the board from outside (`lastChangeOrigin:
   'projection'`: the bot's turn, a duel's rival) is announced once, as the history
   sentence, in a polite live region (`data-testid="rival-actions"`). The player's own
