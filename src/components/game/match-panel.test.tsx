@@ -439,6 +439,27 @@ describe('MatchPanel — actions', () => {
         expect(onSkip).toHaveBeenCalledOnce()
     })
 
+    it('says what to do meanwhile instead of move and pass, and asks for no piece', () => {
+        const wait = { isMyTurn: false, offTurnNote: 'Play another match', offTurnAction: { label: 'Matches', onClick: vi.fn() } }
+        renderPanel(wait)
+        expect(screen.queryByRole('group')).toBeNull()
+        expect(screen.getByText('Play another match')).toBeInTheDocument()
+        expect(screen.getByRole('button', { name: 'Matches' })).toBeEnabled()
+        expect(screen.queryByText('selectedPiece.empty')).toBeNull()
+        // Where the ball is still matters, and so does what has happened.
+        expect(screen.getByTestId('ball-line-text')).toHaveTextContent('selectedPiece.ballAt(pieces.queen|E6)')
+        fireEvent.click(screen.getByTestId('match-history-button'))
+        expect(screen.getByTestId('match-history-list')).toBeInTheDocument()
+    })
+
+    it('leaves the note out on the player\'s turn', () => {
+        renderPanel({ offTurnNote: 'Play another match', offTurnAction: { label: 'Matches', onClick: vi.fn() } })
+        expect(screen.queryByText('Play another match')).toBeNull()
+        expect(screen.getByRole('group')).toBeInTheDocument()
+        expect(screen.getByText('selectedPiece.empty')).toBeInTheDocument()
+        expect(screen.getByRole('button', { name: 'endTurn' })).toBeInTheDocument()
+    })
+
     it('ends the turn on the player\'s turn, once asked with action points left', () => {
         const { onEndTurn } = renderPanel()
         fireEvent.click(screen.getByRole('button', { name: 'endTurn' }))

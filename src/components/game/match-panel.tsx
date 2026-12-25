@@ -49,6 +49,11 @@ export interface MatchPanelProps {
     onEndTurn: () => void
     /** Off turn, takes End turn's place, e.g. retrying a bot turn that failed. */
     offTurnAction?: MatchPanelAction | null
+    /**
+     * Off turn, takes the place of move and pass: what the player can do meanwhile, for
+     * a wait that may be long (a duel). With it nothing here asks for a piece either.
+     */
+    offTurnNote?: string | null
     /** Whose moves the history calls «yours». Null: the teams are named instead. */
     userSide: Side | null
     /** How the history names the rival. Defaults to the rival card's name, then «Rival». */
@@ -85,7 +90,7 @@ export interface MatchPanelProps {
  * in the middle of a turn.
  */
 export function MatchPanel({
-    back, isMyTurn, waitingLabel, turnError, kingMustRelease = false, onEndTurn, offTurnAction, userSide, rivalName: rivalNameProp, rival, context, className,
+    back, isMyTurn, waitingLabel, turnError, kingMustRelease = false, onEndTurn, offTurnAction, offTurnNote, userSide, rivalName: rivalNameProp, rival, context, className,
 }: MatchPanelProps) {
     const rivalName = rivalNameProp ?? rival?.name
     const t = useGameT()
@@ -114,6 +119,7 @@ export function MatchPanel({
     const historyId = `${useId()}-history`
     const offTurn = !isMyTurn && !!offTurnAction
     const endTurnInert = !isMyTurn && !offTurnAction
+    const waitingNote = isMyTurn ? null : offTurnNote
     // Ending with action points left loses them: asked, with keeping on first. The
     // question belongs to its moment (side, turn, score): a board that jumps to a later
     // turn of the player's (a resync after the other device played) drops it unanswered.
@@ -227,8 +233,11 @@ export function MatchPanel({
                         // In the selection's place while nothing is selected: a piece
                         // selected shows itself, and the notice comes back after.
                         ? <MatchNoticeCard line={noticeView.line} text={noticeView.text} pieceType={notice.pieceType} side={noticeView.pieceSide} />
-                        : <SelectedPieceDetail isMyTurn={isMyTurn} />)}
-                    <ModeGroup isMyTurn={isMyTurn} />
+                        : <SelectedPieceDetail isMyTurn={isMyTurn} hint={!waitingNote} />)}
+                    {waitingNote
+                        // As tall as the buttons it stands for: the turn changes, the board stays.
+                        ? <p data-testid="off-turn-note" className="h-11 flex items-center font-inter text-sm leading-snug text-fg-secondary"><span className="line-clamp-2">{waitingNote}</span></p>
+                        : <ModeGroup isMyTurn={isMyTurn} />}
                     <div className="pt-2">
                         {/* One button whatever it offers, and aria-disabled rather than
                             disabled: pressing End turn by keyboard keeps the focus here
