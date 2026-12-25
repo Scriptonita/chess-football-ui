@@ -6,6 +6,7 @@ import type { BoardState, MoveHistoryEntry, Side } from '@scriptonita/chess-foot
 import { useGameStore } from '../../store/use-game-store'
 import { useGameT, type GameTranslator } from '../../i18n'
 import { cn } from '../../lib/utils'
+import { isSecondPress } from '../../lib/last-press'
 import { isModalOpen } from '../../lib/use-dialog-a11y'
 import { newHistoryEntries } from '../../lib/history-diff'
 import { hasKickoffPeriod, kickoffSide } from '../../lib/match-notice'
@@ -49,6 +50,12 @@ export interface MatchPanelProps {
     onEndTurn: () => void
     /** Off turn, takes End turn's place, e.g. retrying a bot turn that failed. */
     offTurnAction?: MatchPanelAction | null
+    /**
+     * Off turn, what the player can do meanwhile, for a wait that may be long (a duel).
+     * Move and pass leave, `offTurnAction` takes their place with this under it, and
+     * nothing here asks for a piece.
+     */
+    offTurnNote?: string | null
     /** Whose moves the history calls «yours». Null: the teams are named instead. */
     userSide: Side | null
     /** How the history names the rival. Defaults to the rival card's name, then «Rival». */
@@ -74,8 +81,9 @@ export interface MatchPanelProps {
  *
  * - The first row gathers the way back, named by its destination, the history and
  *   the shortcuts: the access to leave, to look back and to get help, in every size.
- * - Move and pass are one group, always there, disabled until they apply, so
- *   selecting or deselecting a piece moves nothing.
+ * - Move and pass are one group, disabled until they apply, so selecting or
+ *   deselecting a piece moves nothing. Only a wait with its own note (`offTurnNote`)
+ *   takes them away.
  * - End turn sits last, apart from the way back by position and space.
  * - The history shows its last event folded. Open, it covers the panel under the
  *   turn row, never the board, and pushes nothing; what it covers is inert. Escape,
@@ -85,7 +93,7 @@ export interface MatchPanelProps {
  * in the middle of a turn.
  */
 export function MatchPanel({
-    back, isMyTurn, waitingLabel, turnError, kingMustRelease = false, onEndTurn, offTurnAction, userSide, rivalName: rivalNameProp, rival, context, className,
+    back, isMyTurn, waitingLabel, turnError, kingMustRelease = false, onEndTurn, offTurnAction, offTurnNote, userSide, rivalName: rivalNameProp, rival, context, className,
 }: MatchPanelProps) {
     const rivalName = rivalNameProp ?? rival?.name
     const t = useGameT()
@@ -114,6 +122,7 @@ export function MatchPanel({
     const historyId = `${useId()}-history`
     const offTurn = !isMyTurn && !!offTurnAction
     const endTurnInert = !isMyTurn && !offTurnAction
+    const waitingNote = isMyTurn ? null : offTurnNote
     // Ending with action points left loses them: asked, with keeping on first. The
     // question belongs to its moment (side, turn, score): a board that jumps to a later
     // turn of the player's (a resync after the other device played) drops it unanswered.
@@ -229,9 +238,15 @@ export function MatchPanel({
                         // In the selection's place while nothing is selected: a piece
                         // selected shows itself, and the notice comes back after.
                         ? <MatchNoticeCard line={noticeView.line} text={noticeView.text} pieceType={notice.pieceType} side={noticeView.pieceSide} />
-                        : <SelectedPieceDetail isMyTurn={isMyTurn} />)}
-                    <ModeGroup isMyTurn={isMyTurn} />
-                    <div className="pt-2">
+                        : <SelectedPieceDetail isMyTurn={isMyTurn} hint={!waitingNote} />)}
+                    {/* The room before End turn comes and goes with the group. As padding of what
+                        stays, a client that animates everything (or cuts every animation to
+                        an instant) would apply it a frame late, and the board would jump. */}
+                    {!waitingNote && <div className="pb-2"><ModeGroup isMyTurn={isMyTurn} /></div>}
+                    {/* With the note, the button goes where move and pass were, and the note where
+                        End turn was: whoever presses End turn by habit, when the turn has
+                        already passed, presses nothing. */}
+                    <div>
                         {/* One button whatever it offers, and aria-disabled rather than
                             disabled: pressing End turn by keyboard keeps the focus here
                             instead of dropping it to the page when the turn passes. Off
@@ -240,9 +255,15 @@ export function MatchPanel({
                             ref={endTurnRef}
                             data-testid="end-turn"
                             variant={offTurn ? 'secondary' : 'primary'}
-                            className={cn('w-full h-12 gap-2', !offTurn && 'tracking-[1.5px]', endTurnInert && 'opacity-40 cursor-default')}
+                            className={cn('w-full h-auto min-h-12 py-1 whitespace-normal gap-2', !offTurn && 'tracking-[1.5px]', endTurnInert && 'opacity-40 cursor-default')}
                             aria-disabled={endTurnInert || undefined}
-                            onClick={() => {
+                            // Enter held on the question's answer goes on repeating here, where
+                            // the focus comes back: it is not a second answer.
+                            onKeyDown={e => { if (e.repeat && (e.key === 'Enter' || e.key === ' ')) e.preventDefault() }}
+                            onClick={(e) => {
+                                // The answer of the question may have been right over this
+                                // button: the second press of a double one is not for it.
+                                if (offTurn && isSecondPress(e)) return
                                 if (offTurn) offTurnAction.onClick()
                                 else if (isMyTurn && pointsLeft > 0) setAskedAt(moment)
                                 else if (isMyTurn) onEndTurn()
@@ -252,6 +273,11 @@ export function MatchPanel({
                             {offTurn ? offTurnAction.label : t('endTurn')}
                         </Button>
                     </div>
+                    {/* With the button, as tall as the rows they stand for: the turn changes,
+                        the board stays. Only an enlarged text makes it taller, never cut. */}
+                    {waitingNote && (
+                        <p data-testid="off-turn-note" className="min-h-13 flex items-center font-inter text-sm leading-snug text-fg-secondary">{waitingNote}</p>
+                    )}
                 </div>
 
                 {historyOpen && (
@@ -372,9 +398,9 @@ function HistoryButton({ open, controls, userSide, rivalName, onClick, ref }: Hi
 }
 
 /**
- * Move and pass, always shown and grouped. They filter what the board offers for
- * the selected piece; without one, or when an action does not apply, they stay in
- * place, disabled.
+ * Move and pass, grouped, shown except in a wait with its own note. They filter what
+ * the board offers for the selected piece; without one, or when an action does not
+ * apply, they stay in place, disabled.
  */
 function ModeGroup({ isMyTurn }: { isMyTurn: boolean }) {
     const t = useGameT()

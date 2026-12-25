@@ -25,6 +25,8 @@ const PIECE_ICON: Record<PieceType, LucideIcon> = {
 
 interface SelectedPieceDetailProps {
     isMyTurn: boolean
+    /** Whether to ask for a piece while none is selected. Not when none can be. */
+    hint?: boolean
     className?: string
 }
 
@@ -65,7 +67,7 @@ function BallLine({ text, own = false }: { text: string, own?: boolean }) {
     )
 }
 
-export function SelectedPieceDetail({ isMyTurn, className }: SelectedPieceDetailProps) {
+export function SelectedPieceDetail({ isMyTurn, hint = true, className }: SelectedPieceDetailProps) {
     const t = useGameT()
     const { boardState, selectedPieceId } = useGameStore(
         useShallow(s => ({ boardState: s.boardState, selectedPieceId: s.selectedPieceId })),
@@ -86,12 +88,14 @@ export function SelectedPieceDetail({ isMyTurn, className }: SelectedPieceDetail
                     className,
                 )}
             >
-                <div className="flex items-center gap-3 min-w-0 min-h-10">
-                    <ShieldQuestion size={20} className="text-fg-muted shrink-0" aria-hidden="true" />
-                    <span className={cn(LINE, 'text-fg-muted min-w-0', ball ? 'truncate' : 'line-clamp-2')}>
-                        {t('selectedPiece.empty')}
-                    </span>
-                </div>
+                {hint && (
+                    <div className="flex items-center gap-3 min-w-0 min-h-10">
+                        <ShieldQuestion size={20} className="text-fg-muted shrink-0" aria-hidden="true" />
+                        <span className={cn(LINE, 'text-fg-muted min-w-0', ball ? 'truncate' : 'line-clamp-2')}>
+                            {t('selectedPiece.empty')}
+                        </span>
+                    </div>
+                )}
                 {ball && <BallLine text={ball} />}
             </div>
         )

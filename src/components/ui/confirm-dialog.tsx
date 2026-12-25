@@ -1,23 +1,8 @@
 import { useEffect, useId, useRef, type MouseEvent, type RefObject } from 'react'
 import { cn } from '../../lib/utils'
+import { DOUBLE_TAP_MS, DOUBLE_TAP_PX, lastPress, type Press } from '../../lib/last-press'
 import { useDialogA11y } from '../../lib/use-dialog-a11y'
 import { Button } from './button'
-
-/** The longest wait between the two touches of a double tap, and how far apart they may
- *  land (the distance Android allows). */
-const DOUBLE_TAP_MS = 500
-const DOUBLE_TAP_PX = 100
-
-interface Press { x: number; y: number; at: number }
-
-/** The last press on the page. A dialog is often mounted by the press that opens it, too
- *  late to listen for it. */
-let lastPress: Press | null = null
-if (typeof window !== 'undefined') {
-  window.addEventListener('click', e => {
-    if (e.detail > 0) lastPress = { x: e.clientX, y: e.clientY, at: e.timeStamp }
-  }, true)
-}
 
 interface ConfirmDialogProps {
   open: boolean
@@ -61,7 +46,8 @@ export function ConfirmDialog({ open, eyebrow, title, description, confirmLabel,
   useEffect(() => {
     if (!open) return
     const at = performance.now()
-    opened.current = { at, by: lastPress && at - lastPress.at < DOUBLE_TAP_MS ? lastPress : null }
+    const press = lastPress()
+    opened.current = { at, by: press && at - press.at < DOUBLE_TAP_MS ? press : null }
   }, [open])
   const isSecondPress = (e: MouseEvent) => {
     if (e.detail !== 1) return e.detail > 1

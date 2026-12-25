@@ -468,6 +468,85 @@ describe('MatchPanel — actions', () => {
         expect(onSkip).toHaveBeenCalledOnce()
     })
 
+    it('says what to do meanwhile instead of move and pass, and asks for no piece', () => {
+        const wait = { isMyTurn: false, offTurnNote: 'Play another match', offTurnAction: { label: 'Matches', onClick: vi.fn() } }
+        renderPanel(wait)
+        expect(screen.queryByRole('group')).toBeNull()
+        expect(screen.getByText('Play another match')).toBeInTheDocument()
+        const button = screen.getByRole('button', { name: 'Matches' })
+        expect(button).not.toHaveAttribute('aria-disabled')
+        fireEvent.click(button)
+        expect(wait.offTurnAction.onClick).toHaveBeenCalledOnce()
+        expect(screen.queryByText('selectedPiece.empty')).toBeNull()
+        // Where the ball is still matters, and so does what has happened.
+        expect(screen.getByTestId('ball-line-text')).toHaveTextContent('selectedPiece.ballAt(pieces.queen|E6)')
+        fireEvent.click(screen.getByTestId('match-history-button'))
+        expect(screen.getByTestId('match-history-list')).toBeInTheDocument()
+    })
+
+    it('puts the note, not the button, where End turn was, and the focus stays on the button', () => {
+        const panel = (isMyTurn: boolean) => (
+            <GameI18nProvider t={t}>
+                <MatchPanel back={{ label: 'Menú', onClick: () => {} }} isMyTurn={isMyTurn} onEndTurn={() => {}} userSide="white"
+                    offTurnNote="Play another match" offTurnAction={{ label: 'Matches', onClick: () => {} }} />
+            </GameI18nProvider>
+        )
+        const { rerender } = render(panel(true))
+        const button = screen.getByTestId('end-turn')
+        button.focus()
+        rerender(panel(false))
+        expect(screen.getByRole('button', { name: 'Matches' })).toBe(button)
+        expect(button).toHaveFocus()
+        const note = screen.getByText('Play another match')
+        expect(button.compareDocumentPosition(note) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy()
+        rerender(panel(true))
+        expect(screen.getByRole('button', { name: 'endTurn' })).toBe(button)
+        expect(button).toHaveFocus()
+    })
+
+    // The question's answer ends the turn, and this button may come up right under it.
+    it('takes the second press of a double one for what it is, and any other as its own', () => {
+        const onClick = vi.fn()
+        renderPanel({ isMyTurn: false, offTurnNote: 'Play another match', offTurnAction: { label: 'Matches', onClick } })
+        const button = screen.getByRole('button', { name: 'Matches' })
+        let at = 10_000
+        const press = (target: Element, after: number, { detail = 1, x = 100 } = {}) => {
+            at += after
+            const click = new MouseEvent('click', { bubbles: true, detail, clientX: x, clientY: 100 })
+            Object.defineProperty(click, 'timeStamp', { value: at })
+            fireEvent(target, click)
+        }
+        press(document.body, 0)
+        press(button, 200, { x: 120 }) // a touch: near and soon
+        press(button, 600, { detail: 2 }) // a mouse counts them
+        expect(onClick).not.toHaveBeenCalled()
+        press(button, 600)
+        expect(onClick).toHaveBeenCalledTimes(1)
+        press(document.body, 600)
+        press(button, 200, { x: 300 }) // soon, but elsewhere
+        expect(onClick).toHaveBeenCalledTimes(2)
+        press(document.body, 600)
+        press(button, 100, { detail: 0 }) // the keyboard, a screen reader
+        expect(onClick).toHaveBeenCalledTimes(3)
+    })
+
+    it('takes no notice of a key that is held', () => {
+        renderPanel({ isMyTurn: false, offTurnNote: 'Play another match', offTurnAction: { label: 'Matches', onClick: vi.fn() } })
+        const button = screen.getByRole('button', { name: 'Matches' })
+        // Not prevented, the browser presses the button.
+        expect(fireEvent.keyDown(button, { key: 'Enter' })).toBe(true)
+        expect(fireEvent.keyDown(button, { key: 'Enter', repeat: true })).toBe(false)
+        expect(fireEvent.keyDown(button, { key: 'Tab', repeat: true })).toBe(true)
+    })
+
+    it('leaves the note out on the player\'s turn', () => {
+        renderPanel({ offTurnNote: 'Play another match', offTurnAction: { label: 'Matches', onClick: vi.fn() } })
+        expect(screen.queryByText('Play another match')).toBeNull()
+        expect(screen.getByRole('group')).toBeInTheDocument()
+        expect(screen.getByText('selectedPiece.empty')).toBeInTheDocument()
+        expect(screen.getByRole('button', { name: 'endTurn' })).toBeInTheDocument()
+    })
+
     it('ends the turn on the player\'s turn, once asked with action points left', () => {
         const { onEndTurn } = renderPanel()
         fireEvent.click(screen.getByRole('button', { name: 'endTurn' }))
