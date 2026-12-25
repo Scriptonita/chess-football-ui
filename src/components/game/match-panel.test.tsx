@@ -957,6 +957,16 @@ describe('MatchPanel — match notices', () => {
 })
 
 describe('TurnStatus — a notice where the panel has no card (compact)', () => {
+    it('goes with what is not confirmed yet, on either turn, but not with an error', () => {
+        const row = (props: object) => <GameI18nProvider t={t}><TurnStatus isMyTurn={false} pendingLabel="Saving…" {...props} /></GameI18nProvider>
+        const { rerender } = render(row({ notice: 'Cut' }))
+        expect(screen.getByTestId('turn-pending')).toHaveTextContent('Saving…')
+        rerender(row({ notice: 'Cut', isMyTurn: true }))
+        expect(screen.getByTestId('turn-pending')).toHaveTextContent('Saving…')
+        rerender(row({ notice: 'Cut', error: 'Not synced' }))
+        expect(screen.queryByTestId('turn-pending')).toBeNull()
+    })
+
     it('shows the notice in the turn\'s place, seen only, and keeps the turn in its live region', () => {
         render(<GameI18nProvider t={t}><TurnStatus isMyTurn notice="Interceptaste el pase rival." /></GameI18nProvider>)
         const seen = screen.getByTestId('turn-notice')
