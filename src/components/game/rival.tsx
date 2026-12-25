@@ -15,8 +15,13 @@ export type BotDifficulty = BotPersona['difficulty']
  * Who the player faces, as the rival card and its dialog show it (Story 8.3, AD-4).
  * The package composes the card; each client only fills this in from its own data.
  * A bot comes from the engine's catalog (`botRivalView`); a human carries what the
- * client knows of them. Head-to-head figures arrive with Story 12.5: the field is
- * here so the card can take them, and nothing is shown without them.
+ * client knows of them.
+ *
+ * `history` is how it went before between the two, in the client's words: only one client
+ * has human rivals, so the texts are not keys every client has to translate. The dialog
+ * shows `text`, and the card `short` in place of the kind. Give it a `text` from the start,
+ * also while it is being read: its place in the dialog is kept, so what comes late moves
+ * nothing under the player's finger.
  *
  * `action` is something to do about a human rival, like resigning: only in the dialog,
  * after its close button and apart from it. Pressing it closes the dialog first, so the
@@ -24,7 +29,7 @@ export type BotDifficulty = BotPersona['difficulty']
  */
 export type RivalView =
     | { kind: 'bot', name: string, difficulty: BotDifficulty, description?: string, avatar?: string }
-    | { kind: 'human', name: string, avatarUrl?: string | null, headToHead?: { played: number, rivalWins: number } | null, action?: { label: string, onClick: () => void } }
+    | { kind: 'human', name: string, avatarUrl?: string | null, history?: { short?: string, text: string }, action?: { label: string, onClick: () => void } }
 
 /** A bot's card straight from its catalog entry; `name` overrides a display name. */
 export function botRivalView(bot: Pick<BotPersona, 'name' | 'difficulty' | 'description' | 'avatar'>, name?: string): RivalView {
@@ -103,7 +108,7 @@ export function RivalDialog({ rival, open, onClose, returnFocus }: {
 
     if (!open || typeof document === 'undefined') return null
     const extra = rival.kind === 'bot' ? rival.description : undefined
-    const action = rival.kind === 'human' ? rival.action : undefined
+    const { action, history } = rival.kind === 'human' ? rival : {}
     // On the page itself: inside the panel, an ancestor's transform or overflow would
     // clip a fixed overlay to the panel.
     return createPortal(
@@ -128,6 +133,8 @@ export function RivalDialog({ rival, open, onClose, returnFocus }: {
                     </div>
                 </div>
                 {extra && <p className="font-inter text-sm text-fg-secondary">{extra}</p>}
+                {/* Two lines whatever it says. */}
+                {history && <p role="status" className="min-h-[2.5rem] font-inter text-sm leading-5 text-fg-secondary">{history.text}</p>}
                 <button
                     type="button"
                     onClick={onClose}
@@ -163,7 +170,7 @@ export function RivalCard({ rival, className }: { rival: RivalView, className?: 
     const [open, setOpen] = useRivalDialogOpen()
     const ref = useRef<HTMLButtonElement>(null)
     const name = displayName(rival, t)
-    const kind = rivalKind(rival, t)
+    const line = (rival.kind === 'human' && rival.history?.short) || rivalKind(rival, t)
     return (
         <>
             <button
@@ -174,7 +181,7 @@ export function RivalCard({ rival, className }: { rival: RivalView, className?: 
                 aria-haspopup="dialog"
                 aria-expanded={open}
                 // «Canterano · Bot · Principiante · Ver ficha»: starts with the visible text (WCAG 2.5.3).
-                aria-label={`${name} · ${kind} · ${t('rivalCard.viewCard')}`}
+                aria-label={`${name} · ${line} · ${t('rivalCard.viewCard')}`}
                 title={name}
                 className={cn(
                     'w-full h-12 min-w-0 overflow-hidden flex items-center gap-2.5 px-3 rounded-xl text-start',
@@ -186,7 +193,7 @@ export function RivalCard({ rival, className }: { rival: RivalView, className?: 
                 <RivalAvatar rival={rival} className="w-8 h-8 text-lg" />
                 <span className="flex flex-col min-w-0 flex-1 leading-tight">
                     <bdi className="truncate font-inter text-sm font-semibold text-fg-primary">{name}</bdi>
-                    <span className="truncate font-mono text-[11px] text-fg-muted">{kind}</span>
+                    <span className="truncate font-mono text-[11px] text-fg-muted">{line}</span>
                 </span>
                 <ChevronRight size={18} aria-hidden="true" className="shrink-0 text-fg-muted" />
             </button>
