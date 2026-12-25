@@ -52,7 +52,7 @@ export function TurnStatus({ isMyTurn, userSide, waitingLabel, pendingLabel, err
         : failed ? error : waitingLabel ?? t('turnStatus.rival', { n: rivalTurn })
 
     return (
-        <div data-testid="turn-status" className={cn('flex items-center justify-between gap-3 min-h-6', className)}>
+        <div data-testid="turn-status" className={cn('flex items-center justify-between min-h-6', isMyTurn && pendingLabel ? 'gap-2' : 'gap-3', className)}>
             <span
                 role="status"
                 aria-live="polite"
@@ -61,6 +61,8 @@ export function TurnStatus({ isMyTurn, userSide, waitingLabel, pendingLabel, err
                 title={failed ? error : undefined}
                 className={cn(
                     'font-inter text-sm font-semibold truncate',
+                    // Whose turn it is stays whole in a narrow panel: the pending label gives way.
+                    isMyTurn && pendingLabel && 'shrink-0',
                     isMyTurn ? 'text-accent-green-light' : failed ? 'text-danger' : 'text-fg-muted',
                     shown && 'sr-only',
                 )}
@@ -75,7 +77,7 @@ export function TurnStatus({ isMyTurn, userSide, waitingLabel, pendingLabel, err
                 </span>
             )}
             {pendingLabel && (isMyTurn || shown) && (
-                <span data-testid="turn-pending" className="ml-auto shrink-0 font-inter text-xs text-fg-muted">{pendingLabel}</span>
+                <span data-testid="turn-pending" title={pendingLabel} className={cn('ml-auto font-inter text-xs text-fg-muted', shown ? 'shrink-0' : 'min-w-0 truncate')}>{pendingLabel}</span>
             )}
             {isMyTurn && (
                 <span
