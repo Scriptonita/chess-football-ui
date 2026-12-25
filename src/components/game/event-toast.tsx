@@ -16,7 +16,8 @@ type ToastEvent = 'tackle'
 const TOASTABLE: ReadonlySet<string> = new Set<ToastEvent>(['tackle'])
 
 const TOAST_CONFIG: Record<ToastEvent, string> = {
-    tackle:       'bg-warning/20 border-warning/50 text-warning',
+    // On a ground of its own: over the pitch a translucent one does not read.
+    tackle:       'bg-bg-surface border-warning text-warning',
 }
 
 export function EventToast({ className }: EventToastProps) {
@@ -46,7 +47,8 @@ export function EventToast({ className }: EventToastProps) {
             role="status"
             aria-live="polite"
             aria-atomic="true"
-            className={cn('pointer-events-none flex justify-center', className)}
+            // Over the pieces and the ball, under the choice on a square.
+            className={cn('pointer-events-none relative z-50 flex justify-center', className)}
         >
             <AnimatePresence mode="wait">
                 {toast && (
@@ -57,7 +59,7 @@ export function EventToast({ className }: EventToastProps) {
                         exit={{ opacity: 0, y: -8 }}
                         transition={{ duration: 0.15 }}
                         className={cn(
-                            'px-4 py-2 rounded-full border font-inter text-sm font-semibold shadow-lg backdrop-blur-sm text-center',
+                            'px-4 py-2 rounded-full border font-inter text-sm font-semibold shadow-lg text-center',
                             TOAST_CONFIG[toast.type],
                         )}
                     >
