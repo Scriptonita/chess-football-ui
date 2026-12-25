@@ -55,6 +55,20 @@ describe('MatchPanel — first row', () => {
 describe('MatchPanel — whose turn it is', () => {
     const row = () => screen.getByTestId('turn-status').querySelector('[role="status"]')!
 
+    it('says that the last action is not confirmed yet beside the turn, without announcing it', () => {
+        renderPanel({ pendingLabel: 'Saving…' })
+        expect(screen.getByTestId('turn-pending')).toHaveTextContent('Saving…')
+        expect(row()).toHaveTextContent(/^turnStatus.yours/)
+        expect(row()).not.toHaveTextContent('Saving…')
+        cleanup()
+        // The rival's turn has `waitingLabel` for it.
+        renderPanel({ pendingLabel: 'Saving…', isMyTurn: false })
+        expect(screen.queryByTestId('turn-pending')).toBeNull()
+        cleanup()
+        renderPanel()
+        expect(screen.queryByTestId('turn-pending')).toBeNull()
+    })
+
     // The rival's last action hands the turn over on the board, and the player gets it
     // once that action has landed: in between, the row must not count the player's turn
     // as the rival's, or a screen reader hears a turn that never was.
@@ -539,6 +553,18 @@ describe('MatchPanel — actions', () => {
         expect(fireEvent.keyDown(button, { key: 'Tab', repeat: true })).toBe(true)
     })
 
+    it('keeps an action on its way in its place, with the focus, and does nothing when pressed', () => {
+        const onClick = vi.fn()
+        renderPanel({ isMyTurn: false, turnError: 'Not synced', offTurnNote: 'Check it', offTurnAction: { label: 'Sync again', onClick, busy: true } })
+        const button = screen.getByRole('button', { name: 'Sync again' })
+        expect(button).toHaveAttribute('aria-disabled', 'true')
+        button.focus()
+        expect(button).toHaveFocus()
+        fireEvent.click(button)
+        expect(onClick).not.toHaveBeenCalled()
+        expect(screen.getByText('Check it')).toBeInTheDocument()
+    })
+
     it('leaves the note out on the player\'s turn', () => {
         renderPanel({ offTurnNote: 'Play another match', offTurnAction: { label: 'Matches', onClick: vi.fn() } })
         expect(screen.queryByText('Play another match')).toBeNull()
@@ -931,6 +957,16 @@ describe('MatchPanel — match notices', () => {
 })
 
 describe('TurnStatus — a notice where the panel has no card (compact)', () => {
+    it('goes with what is not confirmed yet, on either turn, but not with an error', () => {
+        const row = (props: object) => <GameI18nProvider t={t}><TurnStatus isMyTurn={false} pendingLabel="Saving…" {...props} /></GameI18nProvider>
+        const { rerender } = render(row({ notice: 'Cut' }))
+        expect(screen.getByTestId('turn-pending')).toHaveTextContent('Saving…')
+        rerender(row({ notice: 'Cut', isMyTurn: true }))
+        expect(screen.getByTestId('turn-pending')).toHaveTextContent('Saving…')
+        rerender(row({ notice: 'Cut', error: 'Not synced' }))
+        expect(screen.queryByTestId('turn-pending')).toBeNull()
+    })
+
     it('shows the notice in the turn\'s place, seen only, and keeps the turn in its live region', () => {
         render(<GameI18nProvider t={t}><TurnStatus isMyTurn notice="Interceptaste el pase rival." /></GameI18nProvider>)
         const seen = screen.getByTestId('turn-notice')
