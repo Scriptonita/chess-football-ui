@@ -132,7 +132,7 @@ New `game` keys: `scoreboard.you`, `scoreboard.rival`, `scoreboard.firstTo` (`{g
   is «Volver · Menú» (`back.verb`), which holds the visible text (WCAG 2.5.3).
 - Then `TurnStatus`, the ball holder and the selected piece (left out when compact), the
   move and pass group, and End turn last, apart from the way back.
-- Move and pass are always shown, enabled only when the board would offer that action to
+- Move and pass are shown, except in a wait with `offTurnNote`, and enabled only when the board would offer that action to
   the selected piece (the engine's `getValidMoves`/`getValidPasses`: a piece that already
   moved or passed gets no button). They set the store's `interactionMode`, and a second
   press clears it. Selecting another piece, or none, clears it too (`setSelectedPieceId`).
@@ -141,6 +141,13 @@ New `game` keys: `scoreboard.you`, `scoreboard.rival`, `scoreboard.firstTo` (`{g
   focusable, so pressing it by keyboard does not drop the focus to the page), or it
   becomes `offTurnAction` (the web's «Reintentar» when the bot's turn failed: retry in
   the same place). `onEndTurn` ends the turn now: the panel asks first (see below).
+- `offTurnNote` is for a wait that may be long, as in a duel: off turn, move and pass leave
+  and the panel stops asking for a piece. `offTurnAction` (the web's «Ver otras partidas»)
+  goes in the place of move and pass, and the note under it, where End turn was: End turn
+  pressed by habit falls on the note. The panel keeps its height. Without the note,
+  nothing changes.
+- `offTurnAction` takes no notice of the second press of a double one, nor of a key held
+  down: they belong to the answer that ended the turn.
 - `turnError` says, off turn, what went wrong (a bot turn the service failed) in the
   turn row, in the danger colour (`data-tone="danger"`).
 - Each rival action that reaches the board from outside (`lastChangeOrigin:
