@@ -227,7 +227,7 @@ describe('the rival in a match', () => {
             resize(w, h)
             expect(screen.queryByTestId('rival-card')).toBeNull()
             const info = screen.getByRole('button', { name: 'scoreboard.rival · rivalCard.viewData' })
-            expect(info.className).toMatch(/\bmin-w-11\b/)
+            expect(info.className).toContain('min-w-[44px]')
             expect(info.className).toMatch(/\bmin-h-11\b/)
 
             const holder = useGameStore.getState().boardState!.ball.holderId!

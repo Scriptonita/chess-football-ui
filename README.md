@@ -101,6 +101,9 @@ at 907 × 510 and 323 px at 821 × 462.
   open sheets and the turn's live region survive it). Stacked, the scoreboard and panel are
   `min(width, TOP_COLUMN_MAX)` wide (480 px), whatever the square size.
 - `GameBoard` is meant to live inside a `GameLayout`: outside one it has no size of its own.
+- The board and what the app lays over it go together in `board`, which has layers of its own
+  (`isolate`): the ball is at 50, the choice between moving and passing at 60, so a hint or a
+  toast goes at 50, after the board. None of it shows over a dialog.
 - `GameBoard` reads its size from the layout and tells it what it draws around the squares
   (toolbar, coordinates), so the twelve rows always fit. The board has no `md:` classes and
   no `100dvh` height.

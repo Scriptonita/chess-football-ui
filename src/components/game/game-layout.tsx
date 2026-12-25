@@ -147,7 +147,12 @@ export function GameLayout({ scoreboard, board, panel, onLayoutChange, className
                         <div ref={scoreboardRef} className="min-w-0" style={{ gridArea: 'score', width: value.layout.columnWidth, justifySelf: 'center' }}>
                             {scoreboard}
                         </div>
+                        {/* `isolate`: the board and what the app lays over it (the first
+                            match's hint, a toast) share one set of layers, so the choice on a
+                            square stays over the hint; and none of it shows over a dialog. */}
                         <div
+                            data-testid="game-layout-board"
+                            className="isolate"
                             style={{
                                 gridArea: 'board', width: size.width, height: size.height, alignSelf: 'center', justifySelf: 'center',
                                 marginTop: value.layout.mode === 'top' ? LAYOUT_GAP : 0,

@@ -46,6 +46,13 @@ describe('EventToast', () => {
     expect(screen.getByText('eventToast.tackle')).toBeInTheDocument()
   })
 
+  it('has a ground of its own, and shows over the pieces and the ball (z-50)', () => {
+    withLastMove('tackle')
+    render(<EventToast />)
+    expect(screen.getByText('eventToast.tackle')).toHaveClass('bg-bg-surface')
+    expect(screen.getByRole('status')).toHaveClass('relative', 'z-50')
+  })
+
   // Story 8.7: the panel's notice tells them, until the next action. Story 8.8: the
   // host's goal announcement says who scored, and the kick-off notice who kicks off.
   it.each(['interception', 'offside', 'goal'] as const)('leaves %s to the match notice', (type) => {

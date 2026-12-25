@@ -67,7 +67,7 @@ export function KeyboardShortcutsButton({ className }: { className?: string }) {
                 onClick={(e) => { e.stopPropagation(); setOpen(o => !o) }}
                 aria-label={t('shortcuts.buttonLabel')}
                 aria-expanded={open}
-                className="w-11 h-11 flex items-center justify-center rounded-full bg-bg-secondary/80 border border-border-subtle text-fg-muted hover:text-fg-primary focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent-green"
+                className="w-[44px] h-[44px] flex items-center justify-center rounded-full bg-bg-secondary/80 border border-border-subtle text-fg-muted hover:text-fg-primary focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent-green"
             >
                 <HelpCircle size={16} strokeWidth={2} aria-hidden="true" />
             </button>

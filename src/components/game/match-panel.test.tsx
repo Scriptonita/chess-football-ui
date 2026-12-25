@@ -52,6 +52,35 @@ describe('MatchPanel — first row', () => {
     })
 })
 
+describe('MatchPanel — whose turn it is', () => {
+    const row = () => screen.getByTestId('turn-status').querySelector('[role="status"]')!
+
+    // The rival's last action hands the turn over on the board, and the player gets it
+    // once that action has landed: in between, the row must not count the player's turn
+    // as the rival's, or a screen reader hears a turn that never was.
+    it('keeps the number of the rival\'s turn until the player has theirs', () => {
+        const start = useGameStore.getState().boardState!
+        const rivals = applyEndTurn(start)
+        const back = applyEndTurn(rivals)
+        useGameStore.setState({ boardState: rivals })
+        const { rerender } = renderPanel({ isMyTurn: false })
+        expect(row()).toHaveTextContent('turnStatus.rival(2)')
+        act(() => useGameStore.setState({ boardState: back }))
+        expect(row()).toHaveTextContent('turnStatus.rival(2)')
+        rerender(
+            <GameI18nProvider t={t}>
+                <MatchPanel back={{ label: 'Menú', onClick: () => {} }} isMyTurn onEndTurn={() => {}} userSide="white" rivalName="Rookie" />
+            </GameI18nProvider>,
+        )
+        expect(row()).toHaveTextContent('turnStatus.yours(3)')
+    })
+
+    it('counts the first turn as it is, whoever waits for it', () => {
+        renderPanel({ isMyTurn: false })
+        expect(row()).toHaveTextContent('turnStatus.rival(1)')
+    })
+})
+
 describe('MatchPanel — history', () => {
     it('shows the start of the match before any move, never an empty box', () => {
         renderPanel()
