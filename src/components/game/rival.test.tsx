@@ -1,4 +1,5 @@
 import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest'
+import { useState } from 'react'
 import { act, render, screen, fireEvent } from '@testing-library/react'
 import { STARTER_BOT } from '@scriptonita/chess-football-engine'
 import { RivalCard, botRivalView, type RivalView } from './rival'
@@ -117,10 +118,72 @@ describe('RivalCard and its dialog', () => {
         expect(screen.getByRole('dialog')).toHaveTextContent('rivalCard.kind.human')
     })
 
-    it('shows a human\'s figures nowhere yet (Story 12.5)', () => {
-        render(withI18n(<RivalCard rival={{ kind: 'human', name: 'Ana', headToHead: { played: 3, rivalWins: 1 } }} />))
+    it('says how it went before: in short on the card, in place of the kind, and whole in the dialog', () => {
+        render(withI18n(<RivalCard rival={{ kind: 'human', name: 'Ana', history: { short: 'ganó 1 de 3', text: 'Ha jugado 3 y ha ganado 1.' } }} />))
+        const card = screen.getByTestId('rival-card')
+        expect(card.textContent).toBe('AAnaganó 1 de 3')
+        expect(card).toHaveAccessibleName('Ana · ganó 1 de 3 · rivalCard.viewCard')
+        fireEvent.click(card)
+        expect(screen.getByRole('dialog').textContent).toBe('ArivalCard.kind.humanAnaHa jugado 3 y ha ganado 1.rivalCard.close')
+    })
+
+    it('says nothing of it when the client has nothing to say', () => {
+        render(withI18n(<RivalCard rival={{ kind: 'human', name: 'Ana' }} />))
         fireEvent.click(screen.getByTestId('rival-card'))
         expect(screen.getByRole('dialog').textContent).toBe('ArivalCard.kind.humanAnarivalCard.close')
+        expect(screen.queryByRole('status')).toBeNull()
+    })
+
+    it('announces what comes late in the place kept for it, and leaves the focus where it was', () => {
+        const action = { label: 'Rendirse', onClick: () => {} }
+        const view = (history: { short?: string, text: string }) => withI18n(<RivalCard rival={{ kind: 'human', name: 'Ana', history, action }} />)
+        const { rerender } = render(view({ text: 'Buscando…' }))
+        expect(screen.getByTestId('rival-card')).toHaveTextContent('rivalCard.kind.human')
+        fireEvent.click(screen.getByTestId('rival-card'))
+        const [line, resign] = [screen.getByRole('status'), screen.getByRole('button', { name: 'Rendirse' })]
+        expect(line).toHaveTextContent('Buscando…')
+        // Two lines from the start: jsdom has no layout, the client's browser tests measure it.
+        expect(line.className).toMatch(/\bmin-h-/)
+        resign.focus()
+        rerender(view({ short: 'ganó 1 de 3', text: 'Ha jugado 3 y ha ganado 1.' }))
+        expect(screen.getByRole('status')).toBe(line)
+        expect(line).toHaveTextContent('Ha jugado 3 y ha ganado 1.')
+        expect(resign).toHaveFocus()
+    })
+
+    it('keeps what can be done about the rival in the dialog, last, and closes before doing it', () => {
+        const done: string[] = []
+        const action = { label: 'Rendirse', onClick: () => done.push(screen.queryByTestId('rival-dialog') ? 'over the dialog' : 'asked') }
+        render(withI18n(<RivalCard rival={{ kind: 'human', name: 'Ana', action }} />))
+        expect(screen.queryByText('Rendirse')).toBeNull()
+        const card = screen.getByTestId('rival-card')
+        fireEvent.click(card)
+        const buttons = [...screen.getByRole('dialog').querySelectorAll('button')]
+        expect(buttons.map(b => b.textContent)).toEqual(['rivalCard.close', 'Rendirse'])
+        expect(buttons[0]).toHaveFocus()
+        expect(done).toEqual([])
+        fireEvent.click(buttons[1])
+        expect(done).toHaveLength(1)
+        expect(screen.queryByRole('dialog')).toBeNull()
+        expect(card).toHaveFocus()
+    })
+
+    it('hands the keyboard over to the question the action opens, and gets the focus back after', () => {
+        function Host() {
+            const [asking, setAsking] = useState(false)
+            return withI18n(<>
+                <RivalCard rival={{ kind: 'human', name: 'Ana', action: { label: 'Rendirse', onClick: () => setAsking(true) } }} />
+                <ConfirmDialog open={asking} safeDefault title="¿Rendirte?" confirmLabel="Sí" cancelLabel="No" onConfirm={() => {}} onCancel={() => setAsking(false)} />
+            </>)
+        }
+        render(<Host />)
+        fireEvent.click(screen.getByTestId('rival-card'))
+        fireEvent.click(screen.getByRole('button', { name: 'Rendirse' }))
+        expect(screen.getAllByRole('dialog')).toHaveLength(1)
+        expect(screen.getByRole('button', { name: 'No' })).toHaveFocus()
+        fireEvent.keyDown(document, { key: 'Escape' })
+        expect(screen.queryByRole('dialog')).toBeNull()
+        expect(screen.getByTestId('rival-card')).toHaveFocus()
     })
 
     it('gives the focus back to the card even when a click did not focus it (Safari)', () => {

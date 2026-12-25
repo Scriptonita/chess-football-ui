@@ -171,10 +171,12 @@ sentence: a new one fails to compile in `i18n/index.tsx`.
 Who the player faces, without taking room from the board (Story 8.3, RI-36, UX-DR-I4).
 
 - `RivalView` is the view type a client fills in: `{ kind: 'bot', name, difficulty,
-  description?, avatar? }` or `{ kind: 'human', name, avatarUrl?, headToHead? }`. A bot
+  description?, avatar? }` or `{ kind: 'human', name, avatarUrl?, history?, action? }`. A bot
   comes from the engine's catalog with `botRivalView(getBotById(id), displayName?)`; the
   client composes nothing. A bot's `avatar` is an emoji or a picture's address.
-  `headToHead` is there for Story 12.5 and shows nothing yet.
+  `history` is how it went before against a human, already translated by the client:
+  `short` takes the place of the kind on the card and `text` goes in the dialog, where its
+  two lines are kept from the start. Pass a `text` while it is being read, too.
 - Pass the same `rival` to `MatchPanel` and `CompactScoreboard`. `GameLayout` decides
   where it goes (`layout.rivalCard`, `data-rival-card`):
   - a `RivalCard` above the panel, between the scoreboard and the actions beside the
@@ -194,6 +196,11 @@ Who the player faces, without taking room from the board (Story 8.3, RI-36, UX-D
   visible text: «Canterano · Bot · Principiante · Ver ficha».
 - `useDialogA11y` takes `returnFocus`, and its dialogs stack: only the last one opened
   answers Tab and Escape. `isModalOpen()` tells other Escape listeners to stand aside.
+
+- A human's `action` (`{ label, onClick }`) is one thing to do about them, like resigning a
+  duel: last in the dialog, apart from its close button, in the danger colour. Pressing it
+  closes the dialog and then calls `onClick`: the host asks with `ConfirmDialog`, which gets
+  the focus and gives it back to the card.
 
 New `game` keys: `rivalCard.viewCard`, `rivalCard.viewData`, `rivalCard.kind.bot`
 (`{level}`), `rivalCard.kind.human`, `rivalCard.close` and
@@ -357,6 +364,7 @@ const store = useGameStore.getState()
 store.reset()
 store.setBoardState(initialBoard)   // a board from outside: origin 'projection'
 store.setAuthority('local')         // guest training, the CrazyGames SPA, own moves in a duel
+store.setAuthority(null)            // taken back: nothing plays, by any path, until it is set again
 ```
 
 Save the player's moves from `onLocalMoveAccepted`, not from every `boardState` change.
