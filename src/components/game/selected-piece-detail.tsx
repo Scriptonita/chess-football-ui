@@ -36,9 +36,9 @@ interface SelectedPieceDetailProps {
  * says so; when another piece does, that piece and its square; with nothing selected,
  * still where the ball is. It also says what the piece has used this turn.
  */
-// Both states share one height, whatever the column width: texts truncate rather
-// than wrap, so selecting a piece never resizes a panel, and with it the board
-// (Stories 8.1 and 8.2).
+// Both states share one height, whatever the column width, so selecting a piece never
+// resizes a panel, and with it the board (Stories 8.1 and 8.2): names truncate, and what
+// asks for a piece wraps in the room the disc of a selected one takes.
 const DETAIL_HEIGHT = 'h-[74px] overflow-hidden'
 
 /** «Balón: Dama · E6», «Balón suelto · E5», or null when the selected piece has it. */
@@ -91,7 +91,8 @@ export function SelectedPieceDetail({ isMyTurn, hint = true, className }: Select
                 {hint && (
                     <div className="flex items-center gap-3 min-w-0 min-h-10">
                         <ShieldQuestion size={20} className="text-fg-muted shrink-0" aria-hidden="true" />
-                        <span className={cn(LINE, 'text-fg-muted min-w-0', ball ? 'truncate' : 'line-clamp-2')}>
+                        {/* An instruction is read whole or is no use: the row holds two lines. */}
+                        <span data-testid="selected-piece-hint" className={cn(LINE, 'text-fg-muted min-w-0')}>
                             {t('selectedPiece.empty')}
                         </span>
                     </div>
