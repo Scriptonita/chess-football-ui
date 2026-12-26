@@ -264,7 +264,10 @@ export function MatchPanel({
                             ref={endTurnRef}
                             data-testid="end-turn"
                             variant={offTurn ? 'secondary' : 'primary'}
-                            className={cn('w-full h-auto min-h-12 py-1 whitespace-normal gap-2', !offTurn && 'tracking-[1.5px]', endTurnInert && 'opacity-40 cursor-default')}
+                            // Only its colours are animated: with the spacing of the letters going
+                            // from one label to the other, the new one took two lines on the way in
+                            // a narrow panel, and the panel jumped.
+                            className={cn('w-full h-auto min-h-12 py-1 whitespace-normal gap-2 transition-[color,background-color,border-color,opacity]', !offTurn && 'tracking-[1.5px]', endTurnInert && 'opacity-40 cursor-default')}
                             aria-disabled={endTurnInert || undefined}
                             // Enter held on the question's answer goes on repeating here, where
                             // the focus comes back: it is not a second answer.
