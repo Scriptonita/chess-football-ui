@@ -137,3 +137,17 @@ describe('GamePiece — already moved this turn', () => {
     expect(contrast(MOVED_GLYPH_COLOR.white, '#f4f4f5')).toBeGreaterThanOrEqual(3)
   })
 })
+
+// Selected and carrier, told apart by shape as well as colour (Story 8.4), with
+// semantic tokens only (no raw palette colours).
+describe('GamePiece — selected and ball carrier', () => {
+  it('shows the carrier ring and the selection cues together, each its own', () => {
+    const { container } = render(
+      <GamePiece piece={piece} isSelected hasBall onClick={() => {}} />,
+    )
+    expect(container.querySelector('.ring-ball-holder')).not.toBeNull()
+    expect(container.firstElementChild?.className).toContain('scale-110')
+    expect(container.querySelector('.animate-pulse')?.className).toContain('ring-accent-green-light')
+    expect(container.innerHTML).not.toMatch(/(orange|yellow|sky|red|blue)-\d{3}/)
+  })
+})

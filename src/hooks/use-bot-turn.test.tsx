@@ -177,7 +177,7 @@ describe('useBotTurn — gates', () => {
     })
 })
 
-describe('useBotTurn — goal, skip, errors, lifecycle', () => {
+describe('useBotTurn — goal', () => {
     it('reports a bot goal only after its last state is on screen', async () => {
         const { start, turn } = blackTurn(2, false)
         const onGoal = vi.fn()
@@ -189,28 +189,141 @@ describe('useBotTurn — goal, skip, errors, lifecycle', () => {
         expect(onGoal).toHaveBeenCalledExactlyOnceWith('black', turn.states[1])
     })
 
-    it('skip jumps to the final state at once', async () => {
-        const { start, turn } = blackTurn(4)
-        const { result, applied } = mount(start, { getTurn: () => turn })
-        await advance(BOT_TURN_START_DELAY_MS)
-        expect(applied).toHaveLength(1)
-
-        act(() => { result.current.skip() })
-        expect(result.current.board).toBe(turn.states[4])
-        expect(result.current.botThinking).toBe(false)
-
-        // Nothing left running: the skipped steps must never be applied late.
+    it('the goal frame is the last state the engine returned: nothing after it is applied', async () => {
+        const { start, turn } = blackTurn(2, false)
+        const onGoal = vi.fn()
+        const { applied } = mount(start, { getTurn: () => ({ ...turn, goalScored: 'black' }), onGoal })
         await advance(10_000)
-        expect(applied).toEqual([turn.states[0], turn.states[4]])
+        // The kickoff (resolveGoal) is the host's own, later frame.
+        expect(applied).toEqual(turn.states)
+        expect(onGoal).toHaveBeenCalledTimes(1)
+    })
+})
+
+// Story 8.5 (RI-39): the bot's turn is played on the board, never skipped.
+describe('useBotTurn — played on the board, step by step', () => {
+    it('offers no way to skip', () => {
+        const { start, turn } = blackTurn(1)
+        const { result } = mount(start, { getTurn: () => turn })
+        expect(Object.keys(result.current).sort()).toEqual(['board', 'botThinking', 'error', 'phase', 'retry', 'setBoard'])
     })
 
-    it('skip before the turn has arrived applies the final state as soon as it does', async () => {
+    it('thinks on the last position, then plays every state in order, the last one the authority\'s', async () => {
         const { start, turn } = blackTurn(3)
-        const { result, applied } = mount(start, { getTurn: () => turn })
-        act(() => { result.current.skip() })
-        await advance(BOT_TURN_START_DELAY_MS)
-        expect(applied).toEqual([turn.states[3]])
+        let resolveTurn!: (t: BotTurnPlayback) => void
+        const { result, applied } = mount(start, { getTurn: () => new Promise<BotTurnPlayback>(r => { resolveTurn = r }) })
+        expect(result.current.phase).toBe('thinking')
+        await advance(5000)
+        // Computing: the board keeps the last position.
+        expect(result.current.phase).toBe('thinking')
+        expect(result.current.board).toBe(start)
+        expect(applied).toHaveLength(0)
+
+        await act(async () => { resolveTurn(turn) })
+        expect(result.current.phase).toBe('playing')
+        expect(applied).toEqual([turn.states[0]])
+        await advance(BOT_TURN_STEP_MS)
+        expect(applied).toEqual(turn.states.slice(0, 2))
+        await advance(BOT_TURN_STEP_MS + BOT_TURN_SETTLE_MS)
+        expect(applied).toEqual(turn.states)
+        expect(result.current.board).toBe(turn.states.at(-1))
+        expect(result.current.phase).toBe('idle')
         expect(result.current.botThinking).toBe(false)
+    })
+
+    it('holds its place while the tab is hidden, and goes on from there when it shows', async () => {
+        let hidden = false
+        const spy = vi.spyOn(document, 'hidden', 'get').mockImplementation(() => hidden)
+        try {
+            const { start, turn } = blackTurn(3)
+            const { applied, result } = mount(start, { getTurn: () => turn })
+            await advance(BOT_TURN_START_DELAY_MS)
+            expect(applied).toHaveLength(1)
+
+            hidden = true
+            document.dispatchEvent(new Event('visibilitychange'))
+            await advance(60_000)
+            // Not one step further, and certainly not the end.
+            expect(applied).toHaveLength(1)
+            expect(result.current.phase).toBe('playing')
+
+            hidden = false
+            document.dispatchEvent(new Event('visibilitychange'))
+            // The step that ended unseen starts again: the action left stays a full step.
+            await advance(BOT_TURN_STEP_MS - 1)
+            expect(applied).toHaveLength(1)
+            await advance(1)
+            expect(applied).toHaveLength(2)
+            await advance(10_000)
+            expect(applied).toEqual(turn.states)
+        } finally {
+            spy.mockRestore()
+        }
+    })
+
+    it('applies nothing while the tab is hidden, even the first action of a turn computed meanwhile', async () => {
+        let hidden = true
+        const spy = vi.spyOn(document, 'hidden', 'get').mockImplementation(() => hidden)
+        try {
+            const { start, turn } = blackTurn(2)
+            const onTurnReceived = vi.fn()
+            const { applied, result } = mount(start, { getTurn: () => turn, onTurnReceived })
+            await advance(60_000)
+            // The turn is known (a host can keep it), but nothing is shown off screen.
+            expect(onTurnReceived).toHaveBeenCalledExactlyOnceWith(turn)
+            expect(applied).toHaveLength(0)
+            expect(result.current.phase).toBe('playing')
+            hidden = false
+            document.dispatchEvent(new Event('visibilitychange'))
+            await advance(0)
+            expect(applied).toEqual([turn.states[0]])
+            await advance(10_000)
+            expect(applied).toEqual(turn.states)
+        } finally {
+            spy.mockRestore()
+        }
+    })
+
+    it('holds the closing end-of-turn too while the tab is hidden', async () => {
+        let hidden = false
+        const spy = vi.spyOn(document, 'hidden', 'get').mockImplementation(() => hidden)
+        try {
+            const { start, turn } = blackTurn(1)
+            const { applied } = mount(start, { getTurn: () => turn })
+            await advance(BOT_TURN_START_DELAY_MS)
+            expect(applied).toEqual([turn.states[0]])
+            hidden = true
+            await advance(60_000)
+            expect(applied).toHaveLength(1)
+            hidden = false
+            document.dispatchEvent(new Event('visibilitychange'))
+            await advance(BOT_TURN_SETTLE_MS)
+            expect(applied).toEqual(turn.states)
+        } finally {
+            spy.mockRestore()
+        }
+    })
+
+    it('stops waiting for a hidden tab once unmounted', async () => {
+        let hidden = false
+        const spy = vi.spyOn(document, 'hidden', 'get').mockImplementation(() => hidden)
+        const remove = vi.spyOn(document, 'removeEventListener')
+        try {
+            const { start, turn } = blackTurn(3)
+            const { applied, unmount } = mount(start, { getTurn: () => turn })
+            await advance(BOT_TURN_START_DELAY_MS)
+            hidden = true
+            await advance(BOT_TURN_STEP_MS)
+            unmount()
+            expect(remove).toHaveBeenCalledWith('visibilitychange', expect.any(Function))
+            hidden = false
+            document.dispatchEvent(new Event('visibilitychange'))
+            await advance(10_000)
+            expect(applied).toHaveLength(1)
+        } finally {
+            spy.mockRestore()
+            remove.mockRestore()
+        }
     })
 
     it('surfaces a provider failure and replays the turn on retry', async () => {

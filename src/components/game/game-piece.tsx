@@ -158,11 +158,11 @@ export default function GamePiece({ piece, isSelected, hasBall, onClick, isMovin
                 <PieceIcon type={piece.type} side={piece.side} moved={piece.hasMovedThisTurn} />
 
                 {hasBall && (
-                    <div className="absolute inset-0 rounded-full ring-2 ring-orange-400 pointer-events-none" />
+                    <div className="absolute inset-0 rounded-full ring-2 ring-ball-holder pointer-events-none" />
                 )}
 
                 {isSelected && (
-                    <div className="absolute inset-0 rounded-full animate-pulse motion-reduce:animate-none ring-2 ring-yellow-400 ring-offset-2 ring-offset-transparent" />
+                    <div className="absolute inset-0 rounded-full animate-pulse motion-reduce:animate-none ring-2 ring-accent-green-light ring-offset-2 ring-offset-transparent" />
                 )}
             </div>
         </div>

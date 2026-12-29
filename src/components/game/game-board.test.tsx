@@ -42,7 +42,7 @@ const withI18n = (ui: React.ReactNode) => (
 )
 
 beforeEach(() => {
-  useGameStore.setState({ boardState: null, selectedPieceId: null, interactionMode: null })
+  useGameStore.setState({ boardState: null, selectedPieceId: null, interactionMode: null, authority: 'local' })
 })
 
 afterEach(() => {
@@ -176,6 +176,49 @@ describe('GameBoard — keyboard shortcuts tooltip (§12)', () => {
     // propagation, so the board's own handler never receives this event.
     fireEvent.keyDown(trigger, { key: 'Escape' })
     expect(screen.queryByText('shortcuts.title')).not.toBeInTheDocument()
+  })
+
+  it('closes on Escape pressed on the board, and that Escape does not also drop the selection', () => {
+    useGameStore.setState({ boardState: getInitialBoardState('white'), selectedPieceId: 'white_rook_0_1' })
+    render(<GameBoard userSide="white" />)
+
+    fireEvent.click(screen.getByRole('button', { name: 'shortcuts.buttonLabel' }))
+    fireEvent.keyDown(screen.getByRole('grid'), { key: 'Escape' })
+    expect(screen.queryByText('shortcuts.title')).not.toBeInTheDocument()
+    expect(useGameStore.getState().selectedPieceId).toBe('white_rook_0_1')
+
+    fireEvent.keyDown(screen.getByRole('grid'), { key: 'Escape' })
+    expect(useGameStore.getState().selectedPieceId).toBeNull()
+  })
+
+  it('returns the focus to its button when Escape closes it from inside', () => {
+    useGameStore.setState({ boardState: getInitialBoardState('white') })
+    render(<GameBoard userSide="white" />)
+    const trigger = screen.getByRole('button', { name: 'shortcuts.buttonLabel' })
+    fireEvent.click(trigger)
+    const legend = screen.getByText('shortcuts.title')
+    legend.setAttribute('tabindex', '-1')
+    legend.focus()
+    fireEvent.keyDown(legend, { key: 'Escape' })
+    expect(screen.queryByText('shortcuts.title')).not.toBeInTheDocument()
+    expect(document.activeElement).toBe(trigger)
+  })
+
+  it('leaves an Escape aimed at a modal dialog to the dialog', () => {
+    useGameStore.setState({ boardState: getInitialBoardState('white') })
+    render(
+      <>
+        <GameBoard userSide="white" />
+        <div role="dialog" aria-modal="true"><button>Keep playing</button></div>
+      </>,
+    )
+    fireEvent.click(screen.getByRole('button', { name: 'shortcuts.buttonLabel' }))
+    const reachedDialog = vi.fn()
+    const dialogButton = screen.getByRole('button', { name: 'Keep playing' })
+    dialogButton.addEventListener('keydown', reachedDialog)
+    fireEvent.keyDown(dialogButton, { key: 'Escape' })
+    expect(reachedDialog).toHaveBeenCalled()
+    expect(screen.getByText('shortcuts.title')).toBeInTheDocument()
   })
 
   it('closes on an outside click (e.g. clicking a board square)', () => {
@@ -376,6 +419,53 @@ describe('GameBoard — sequential replay of a multi-action opponent turn (§4)'
     expect(hasHighlight(squares, 5, 6)).toBe(true)
     expect(hasHighlight(squares, 2, 6)).toBe(false)
 
+    vi.useRealTimers()
+  })
+
+  // Story 8.5: the bot's turn is applied state by state, each action already shown
+  // on the board; the turn coming back must not replay them a second time.
+  it('does not replay actions the board already showed one by one', () => {
+    vi.useFakeTimers()
+    const boardState = opponentTurnBoardState()
+    useGameStore.setState({ boardState, selectedPieceId: null })
+    const { container } = render(<GameBoard userSide="white" />)
+    const final = finishedOpponentTurnBoardState(boardState)
+
+    // First action, still black's turn; then the second with the turn handed over.
+    act(() => { useGameStore.setState({ boardState: { ...boardState, moveHistory: final.moveHistory.slice(0, 1), lastMove: { type: 'move', from: { x: 2, y: 6 }, to: { x: 3, y: 6 }, playerId: 'black_piece', at: 1 } } }) })
+    act(() => { useGameStore.setState({ boardState: final }) })
+
+    const squares = container.querySelectorAll('[role="gridcell"]')
+    // Straight to the real last move: the first action's trail is not shown again.
+    expect(hasHighlight(squares, 4, 6)).toBe(true)
+    expect(hasHighlight(squares, 5, 6)).toBe(true)
+    expect(hasHighlight(squares, 2, 6)).toBe(false)
+    vi.useRealTimers()
+  })
+
+  it('replays what arrived together even when the engine\'s history is full and slides', () => {
+    vi.useFakeTimers()
+    const filler = Array.from({ length: 60 }, (_, i) => ({ type: 'move' as const, pieceType: 'rook' as const, pieceSide: (i % 2 ? 'black' : 'white') as 'black' | 'white', from: { x: 0, y: 0 }, to: { x: 0, y: 1 }, at: i - 100, turnNumber: 1 }))
+    const boardState = { ...opponentTurnBoardState(), moveHistory: filler }
+    useGameStore.setState({ boardState, selectedPieceId: null })
+    const { container } = render(<GameBoard userSide="white" />)
+    const two = finishedOpponentTurnBoardState(boardState).moveHistory
+    // Still 60 entries: the two new ones push the two oldest out.
+    act(() => { useGameStore.setState({ boardState: { ...finishedOpponentTurnBoardState(boardState), moveHistory: [...filler.slice(2), ...two] } }) })
+    const squares = container.querySelectorAll('[role="gridcell"]')
+    expect(hasHighlight(squares, 2, 6)).toBe(true)
+    expect(hasHighlight(squares, 4, 6)).toBe(false)
+    vi.useRealTimers()
+  })
+
+  it('does not replay the history of the first board it is given (a match loaded)', () => {
+    vi.useFakeTimers()
+    useGameStore.setState({ boardState: null, selectedPieceId: null })
+    const { container } = render(<GameBoard userSide="white" />)
+    act(() => { useGameStore.setState({ boardState: finishedOpponentTurnBoardState(opponentTurnBoardState()) }) })
+    const squares = container.querySelectorAll('[role="gridcell"]')
+    expect(hasHighlight(squares, 2, 6)).toBe(false)
+    expect(hasHighlight(squares, 4, 6)).toBe(true)
     vi.useRealTimers()
   })
 
@@ -603,7 +693,181 @@ describe('GameBoard — icon buttons meet the 44px target', () => {
     useGameStore.setState({ boardState: getInitialBoardState('white') })
     render(withI18n(<GameBoard userSide="white" />))
     const btn = screen.getByRole('button', { name: 'shortcuts.buttonLabel' })
-    expect(btn.className).toContain('w-11')
-    expect(btn.className).toContain('h-11')
+    expect(btn.className).toContain('w-[44px]')
+    expect(btn.className).toContain('h-[44px]')
+  })
+})
+
+// Story 8.11 (RI-44): the first-match hint points at the piece with the ball by its
+// square, and selecting it shows the engine's own destinations; the mark blocks nothing.
+describe('GameBoard — the square a hint points at', () => {
+  afterEach(async () => {
+    // Back to the engine's own answers, the module mock's default.
+    const actual = await vi.importActual<typeof import('@scriptonita/chess-football-engine')>('@scriptonita/chess-football-engine')
+    vi.mocked(getValidMoves).mockImplementation(actual.getValidMoves)
+    vi.mocked(getValidPasses).mockImplementation(actual.getValidPasses)
+  })
+  it('marks the holder\'s square; a click goes through to the queen and shows her real moves', async () => {
+    const { GameHints } = await import('./game-hints')
+    const actual = await vi.importActual<typeof import('@scriptonita/chess-football-engine')>('@scriptonita/chess-football-engine')
+    const realMoves = actual.getValidMoves
+    // Earlier tests in this file pin the engine's answers: the real ones here.
+    vi.mocked(getValidMoves).mockImplementation(actual.getValidMoves)
+    vi.mocked(getValidPasses).mockImplementation(actual.getValidPasses)
+    const board = getInitialBoardState('white')
+    useGameStore.setState({ boardState: board, hintAt: null })
+    render(withI18n(<><GameBoard userSide="white" toolbar={false} /><GameHints userSide="white" seen={[]} onSeen={() => {}} /></>))
+    const markers = screen.getAllByTestId('hint-marker')
+    expect(markers).toHaveLength(1)
+    expect(markers[0]).toHaveAttribute('aria-hidden', 'true')
+    expect(markers[0].className).toContain('pointer-events-none')
+    const cell = markers[0].closest('[role="gridcell"]')!
+    expect(cell.getAttribute('aria-label')).toContain('square=E6')
+    const queen = board.pieces.find(p => p.id === board.ball.holderId)!
+    fireEvent.click(document.querySelector(`[data-piece-id="${queen.id}"]`)!.firstElementChild!)
+    expect(useGameStore.getState().selectedPieceId).toBe(queen.id)
+    // The engine's destinations from the opening position, every one marked.
+    const expected = realMoves(queen, board)
+    expect(expected.length).toBeGreaterThan(0)
+    for (const m of expected) {
+      const square = String.fromCharCode(65 + m.x) + (m.y + 1)
+      const target = screen.getAllByRole('gridcell').find(c => c.getAttribute('aria-label')?.includes(`square=${square})`) || c.getAttribute('aria-label')?.includes(`square=${square},`))!
+      expect(target.getAttribute('aria-label')).toMatch(/square\.(moveTarget|moveOrPassTarget)/)
+    }
+    // Selected, the hint moves on and the square is no longer marked.
+    expect(screen.queryByTestId('hint-marker')).toBeNull()
+  })
+
+  it('draws no mark without a hint', () => {
+    useGameStore.setState({ boardState: getInitialBoardState('white'), hintAt: null })
+    render(withI18n(<GameBoard userSide="white" toolbar={false} />))
+    expect(screen.queryByTestId('hint-marker')).toBeNull()
+  })
+})
+
+describe('GameBoard — seen from the player\'s side (Story 9.7)', () => {
+  const squareOf = (cell: Element) => cell.id.match(/-sq-(\d+)-(\d+)$/)!.slice(1).map(Number)
+  const rowsInOrder = () => screen.getAllByRole('row').map(r => [...r.querySelectorAll('[role="gridcell"]')].map(squareOf))
+
+  it('playing white, rank 12 is at the top and file A on the left', () => {
+    useGameStore.setState({ boardState: getInitialBoardState('white') })
+    render(<GameBoard userSide="white" />)
+    const rows = rowsInOrder()
+    expect(rows[0][0]).toEqual([0, 11])
+    expect(rows[11][8]).toEqual([8, 0])
+  })
+
+  it('playing black, the board turns half a turn: rank 1 at the top, file I on the left', () => {
+    useGameStore.setState({ boardState: getInitialBoardState('black') })
+    render(<GameBoard userSide="black" />)
+    const rows = rowsInOrder()
+    expect(rows[0][0]).toEqual([8, 0])
+    expect(rows[0][8]).toEqual([0, 0])
+    expect(rows[11][0]).toEqual([8, 11])
+    expect(rows).toHaveLength(12)
+    expect(rows.every(r => r.length === 9)).toBe(true)
+  })
+
+  it('playing black, the arrows move on screen: up goes towards the top of the board as drawn', () => {
+    useGameStore.setState({ boardState: getInitialBoardState('black') })
+    render(<GameBoard userSide="black" />)
+    const grid = screen.getByRole('grid')
+    fireEvent.keyDown(grid, { key: 'ArrowRight' })
+    const first = squareOf(document.getElementById(grid.getAttribute('aria-activedescendant')!)!)
+    fireEvent.keyDown(grid, { key: 'ArrowUp' })
+    const up = squareOf(document.getElementById(grid.getAttribute('aria-activedescendant')!)!)
+    fireEvent.keyDown(grid, { key: 'ArrowRight' })
+    const right = squareOf(document.getElementById(grid.getAttribute('aria-activedescendant')!)!)
+    // Rank 1 is drawn at the top: up lowers the rank; file I is on the left: right lowers the file.
+    expect(up[1]).toBe(Math.max(0, first[1] - 1))
+    expect(right[0]).toBe(Math.max(0, up[0] - 1))
+  })
+
+  it('playing black, the coordinate guides read I…A and 1…12 from the top-left', () => {
+    useGameStore.setState({ boardState: getInitialBoardState('black') })
+    const { container } = render(<GameBoard userSide="black" showCoordinates />)
+    const guides = [...container.querySelectorAll('span[aria-hidden="true"]')].map(s => s.textContent).filter(Boolean)
+    const files = guides.filter(t => /^[A-I]$/i.test(t!))
+    expect(files.slice(0, 9).map(f => f!.toUpperCase())).toEqual(['I', 'H', 'G', 'F', 'E', 'D', 'C', 'B', 'A'])
+    const ranks = guides.filter(t => /^\d+$/.test(t!))
+    expect(ranks.slice(0, 12)).toEqual(['1', '2', '3', '4', '5', '6', '7', '8', '9', '10', '11', '12'])
+  })
+
+  /** Where model square (x, y) is drawn, as [column, row] from the top-left, read off the grid. */
+  const drawnAt = (x: number, y: number) => {
+    const rows = rowsInOrder()
+    for (let r = 0; r < rows.length; r++) for (let c = 0; c < rows[r].length; c++) if (rows[r][c][0] === x && rows[r][c][1] === y) return [c, r]
+    throw new Error(`square ${x},${y} not drawn`)
+  }
+
+  it('playing black, the pass line runs between the squares as drawn', () => {
+    vi.mocked(getValidMoves).mockReturnValue([])
+    vi.mocked(getValidPasses).mockReturnValue([{ x: 3, y: 5 }])
+    const board = getInitialBoardState('black')
+    const carrier = board.pieces.find(p => p.side === 'black')!
+    carrier.pos = { x: 1, y: 5 }
+    board.ball = { pos: { x: 1, y: 5 }, holderId: carrier.id }
+    useGameStore.setState({ boardState: board, selectedPieceId: carrier.id })
+    const { container } = render(<GameBoard userSide="black" />)
+    fireEvent.mouseEnter(container.querySelector('[id$="-sq-3-5"]')!)
+    const line = screen.getByTestId('pass-trajectory-line')
+    const [c1, r1] = drawnAt(1, 5), [c2, r2] = drawnAt(3, 5)
+    expect(['x1', 'y1', 'x2', 'y2'].map(a => Number(line.getAttribute(a)))).toEqual([c1 + 0.5, r1 + 0.5, c2 + 0.5, r2 + 0.5])
+  })
+
+  it('playing black, the shake lands on the square tapped', () => {
+    vi.mocked(getValidMoves).mockReturnValue([])
+    vi.mocked(getValidPasses).mockReturnValue([])
+    useGameStore.setState({ boardState: getInitialBoardState('black'), selectedPieceId: 'black_rook_0_10' })
+    const { container } = render(<GameBoard userSide="black" />)
+    fireEvent.click(container.querySelector('[id$="-sq-1-3"]')!)
+    const [c, r] = drawnAt(1, 3)
+    const s = screen.getByTestId('invalid-action-shake').style
+    expect([parseFloat(s.left), parseFloat(s.top)]).toEqual([(c / 9) * 100, (r / 12) * 100])
+  })
+
+  it('playing black, down and left move on screen too', () => {
+    useGameStore.setState({ boardState: getInitialBoardState('black') })
+    render(<GameBoard userSide="black" />)
+    const grid = screen.getByRole('grid')
+    const at = () => squareOf(document.getElementById(grid.getAttribute('aria-activedescendant')!)!)
+    fireEvent.keyDown(grid, { key: 'ArrowUp' })
+    const a = at()
+    fireEvent.keyDown(grid, { key: 'ArrowDown' })
+    expect(at()).toEqual([a[0], a[1] + 1])
+    fireEvent.keyDown(grid, { key: 'ArrowLeft' })
+    expect(at()).toEqual([a[0] + 1, a[1] + 1])
+  })
+
+  it('playing black, all four coordinate strips are turned', () => {
+    useGameStore.setState({ boardState: getInitialBoardState('black') })
+    const { container } = render(<GameBoard userSide="black" showCoordinates />)
+    const guides = [...container.querySelectorAll('span[aria-hidden="true"]')].map(s => s.textContent).filter(Boolean)
+    const ranks = Array.from({ length: 12 }, (_, i) => String(i + 1))
+    expect(guides.filter(t => /^[A-I]$/i.test(t!)).map(f => f!.toUpperCase())).toEqual([...'IHGFEDCBA', ...'IHGFEDCBA'])
+    expect(guides.filter(t => /^\d+$/.test(t!))).toEqual([...ranks, ...ranks])
+  })
+
+  it('playing black, every square keeps its own colour', () => {
+    useGameStore.setState({ boardState: getInitialBoardState('black') })
+    const { container } = render(<GameBoard userSide="black" />)
+    for (const [x, y] of [[0, 0], [1, 0], [0, 11], [8, 11]]) {
+      expect(container.querySelector(`[id$="-sq-${x}-${y}"]`)!.className).toContain((x + y) % 2 === 0 ? 'bg-field-green-1' : 'bg-field-green-2')
+    }
+  })
+
+  it('playing black, the board stays turned while the player waits (rival\'s turn, goal, end)', () => {
+    useGameStore.setState({ boardState: getInitialBoardState('white') })
+    render(<GameBoard userSide={null} perspective="black" />)
+    expect(rowsInOrder()[0][0]).toEqual([8, 0])
+  })
+
+  it('perspective wins over userSide, and without it the board follows userSide', () => {
+    useGameStore.setState({ boardState: getInitialBoardState('white') })
+    const { unmount } = render(<GameBoard userSide="black" perspective="white" />)
+    expect(rowsInOrder()[0][0]).toEqual([0, 11])
+    unmount()
+    render(<GameBoard userSide={null} />)
+    expect(rowsInOrder()[0][0]).toEqual([0, 11])
   })
 })

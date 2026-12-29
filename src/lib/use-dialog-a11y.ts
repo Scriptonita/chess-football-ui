@@ -1,4 +1,4 @@
-import { useEffect, useRef } from 'react'
+import { useEffect, useRef, type RefObject } from 'react'
 
 /**
  * Selector for the elements a modal's Tab cycle may land on. `[tabindex="-1"]`
@@ -28,6 +28,23 @@ function focusableWithin(panel: HTMLElement): HTMLElement[] {
 interface DialogA11yOptions {
   open: boolean
   onClose: () => void
+  /**
+   * What gets the focus back on closing. Without it, whatever had the focus when the
+   * dialog opened: in Safari a click does not focus a button, so that is the page.
+   */
+  returnFocus?: RefObject<HTMLElement | null>
+}
+
+/**
+ * The open dialogs, oldest first. Only the top one answers Tab and Escape: a dialog
+ * that opens over another (a result over a rival's data) gets the keyboard, and the
+ * one below waits.
+ */
+const openDialogs: object[] = []
+
+/** Whether any modal dialog is open, for listeners that must leave the keyboard to it. */
+export function isModalOpen(): boolean {
+  return typeof document !== 'undefined' && document.querySelector('[aria-modal="true"]') !== null
 }
 
 /**
@@ -39,11 +56,13 @@ interface DialogA11yOptions {
  *   1. Initial focus — the first focusable control, or the panel itself.
  *   2. Focus trap — Tab / Shift+Tab cycle inside the panel.
  *   3. Escape closes.
- *   4. Focus returns to whatever opened the dialog.
+ *   4. Focus returns to whatever opened the dialog (or to `returnFocus`).
+ *
+ * Dialogs stack: only the most recently opened one handles the keyboard.
  *
  * Attach the returned ref to the dialog panel (the node carrying `role="dialog"`).
  */
-export function useDialogA11y({ open, onClose }: DialogA11yOptions) {
+export function useDialogA11y({ open, onClose, returnFocus }: DialogA11yOptions) {
   const panelRef = useRef<HTMLDivElement | null>(null)
   const restoreToRef = useRef<HTMLElement | null>(null)
 
@@ -51,6 +70,8 @@ export function useDialogA11y({ open, onClose }: DialogA11yOptions) {
   // key listener isn't torn down and re-attached on every parent render.
   const onCloseRef = useRef(onClose)
   useEffect(() => { onCloseRef.current = onClose })
+  const returnFocusRef = useRef(returnFocus)
+  useEffect(() => { returnFocusRef.current = returnFocus })
 
   useEffect(() => {
     if (!open) return
@@ -58,6 +79,8 @@ export function useDialogA11y({ open, onClose }: DialogA11yOptions) {
     if (!panel) return
 
     restoreToRef.current = document.activeElement as HTMLElement | null
+    const token = {}
+    openDialogs.push(token)
 
     const initial = focusableWithin(panel)[0]
     if (initial) {
@@ -68,6 +91,7 @@ export function useDialogA11y({ open, onClose }: DialogA11yOptions) {
     }
 
     const onKeyDown = (e: KeyboardEvent) => {
+      if (openDialogs[openDialogs.length - 1] !== token) return
       if (e.key === 'Escape') {
         e.stopPropagation()
         onCloseRef.current()
@@ -96,7 +120,11 @@ export function useDialogA11y({ open, onClose }: DialogA11yOptions) {
     document.addEventListener('keydown', onKeyDown, true)
     return () => {
       document.removeEventListener('keydown', onKeyDown, true)
-      restoreToRef.current?.focus?.()
+      openDialogs.splice(openDialogs.indexOf(token), 1)
+      // A target that left the page (its trigger unmounted) cannot take the focus.
+      const asked = returnFocusRef.current?.current
+      const target = asked?.isConnected ? asked : restoreToRef.current
+      if (target?.isConnected !== false) target?.focus?.()
     }
   }, [open])
 

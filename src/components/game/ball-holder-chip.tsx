@@ -1,3 +1,4 @@
+import { squareName } from '@scriptonita/chess-football-engine'
 import { useGameStore } from '../../store/use-game-store'
 import { PieceIcon, WHITE_PIECE_STYLE, BLACK_PIECE_STYLE } from './game-piece'
 import { Football } from './football'
@@ -34,7 +35,7 @@ export function BallHolderChip({ className }: BallHolderChipProps) {
                 </div>
             </div>
             <span className="font-inter text-[11px] text-fg-secondary">
-                {t('ballHolder')}: {t(`pieces.${holder.type}`)}
+                {t('ballHolder')}: {t(`pieces.${holder.type}`)} · {squareName(holder.pos)}
             </span>
         </div>
     )

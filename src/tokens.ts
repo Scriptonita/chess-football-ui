@@ -43,6 +43,7 @@ export const REQUIRED_TOKENS = [
   '--pass-highlight',
   '--last-move-highlight',
   '--ball-color',
+  '--ball-holder',
 ] as const
 
 export type RequiredToken = (typeof REQUIRED_TOKENS)[number]
