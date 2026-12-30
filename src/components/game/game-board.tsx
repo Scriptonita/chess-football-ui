@@ -11,7 +11,7 @@ import { BallHolderChip } from './ball-holder-chip'
 import { KeyboardShortcutsButton } from './keyboard-shortcuts'
 import { useEffect, useId, useMemo, useRef, useState } from 'react'
 import { Side, Position, MoveHistoryEntry, Piece, LONG_KEY, squareName } from '@scriptonita/chess-football-engine'
-import { Football } from './football'
+import { BallOnSquare, Football } from './football'
 import { GrassOverlay, PitchMarkings, pitchSquareClass } from './pitch'
 import { FILE_LABELS, RANK_LABELS } from '@scriptonita/chess-football-engine'
 import { Move } from 'lucide-react'
@@ -887,9 +887,9 @@ export default function GameBoard({ userSide, perspective, showCoordinates = fal
                                     zIndex: 50,
                                     willChange: 'transform',
                                 }}
-                                className="flex items-center justify-center pointer-events-none"
+                                className="pointer-events-none"
                             >
-                                <div className="w-[60%] h-[60%]"><Football /></div>
+                                <BallOnSquare held={!!ball.holderId} />
                             </motion.div>
                         )
                     })()}

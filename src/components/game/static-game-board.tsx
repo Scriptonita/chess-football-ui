@@ -1,7 +1,7 @@
 import { cn } from '../../lib/utils'
 import { useMemo } from 'react'
 import { getInitialBoardState } from '../../store/use-game-store'
-import { Football } from './football'
+import { BallOnSquare } from './football'
 import GamePiece from './game-piece'
 import { PitchSurface } from './pitch'
 
@@ -48,11 +48,9 @@ export function StaticGameBoard({ className }: { className?: string } = {}) {
                     height: `${100 / ROWS}%`,
                     zIndex: 50,
                 }}
-                className="flex items-center justify-center pointer-events-none"
+                className="pointer-events-none"
             >
-                <div className="w-[60%] h-[60%]">
-                    <Football />
-                </div>
+                <BallOnSquare held={!!boardState.ball.holderId} />
             </div>
         </div>
     )

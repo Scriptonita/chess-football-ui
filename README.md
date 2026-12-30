@@ -125,6 +125,18 @@ New `game` keys: `scoreboard.you`, `scoreboard.rival`, `scoreboard.firstTo` (`{g
 `scoreboard.summary` (`{you}`, `{rival}`, `{youTeam}`, `{rivalTeam}`, `{goals}`),
 `turnStatus.yours` and `turnStatus.rival` (`{n}`).
 
+### Pieces (0.12.0)
+
+`GamePiece` draws each piece on a chip with a shape of its own, so it is told apart before its
+figure is read: rook, a square; bishop, a diamond; queen, an octagon (their sides face the way
+they move); king, a shield; knight, a circle. The figures are solid. The outlines of the
+selection and of the ball's carrier follow the shape. The same chip is in `BallHolderChip`, the
+selected piece and the match notice.
+
+A held ball sits on the corner of its carrier instead of over it. A board drawn by the app
+places it with `<BallOnSquare held={…} />`, in a positioned box the size of the square, instead
+of centring `Football` itself.
+
 ### Match panel (0.12.0)
 
 `MatchPanel` is the panel a match screen gives `GameLayout` (Story 8.2, UX-DR-I3, UX-DR-I6).

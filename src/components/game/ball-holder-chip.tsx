@@ -1,6 +1,6 @@
 import { squareName } from '@scriptonita/chess-football-engine'
 import { useGameStore } from '../../store/use-game-store'
-import { PieceIcon, WHITE_PIECE_STYLE, BLACK_PIECE_STYLE } from './game-piece'
+import { PieceChip } from './game-piece'
 import { Football } from './football'
 import { useGameT } from '../../i18n'
 import { cn } from '../../lib/utils'
@@ -25,11 +25,8 @@ export function BallHolderChip({ className }: BallHolderChipProps) {
 
     return (
         <div className={cn('flex items-center gap-1.5 min-h-[1.75rem]', className)} aria-live="polite">
-            <div
-                style={holder.side === 'white' ? WHITE_PIECE_STYLE : BLACK_PIECE_STYLE}
-                className="relative w-7 h-7 flex items-center justify-center rounded-full shrink-0"
-            >
-                <PieceIcon type={holder.type} side={holder.side} />
+            <div className="relative w-7 h-7 shrink-0">
+                <PieceChip type={holder.type} side={holder.side} />
                 <div className="absolute -bottom-1 -right-1 w-3.5 h-3.5 flex items-center justify-center rounded-full bg-bg-secondary border border-border-subtle">
                     <div className="w-2.5 h-2.5"><Football /></div>
                 </div>
