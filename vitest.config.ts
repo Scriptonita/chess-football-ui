@@ -13,6 +13,7 @@ export default defineConfig({
       provider: 'v8',
       include: ['src/**/*.{ts,tsx}'],
       exclude: ['src/**/*.test.{ts,tsx}', 'src/index.ts', 'src/**/*.d.ts'],
+      thresholds: { statements: 90 },
     },
   },
   resolve: {
