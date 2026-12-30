@@ -1,6 +1,7 @@
 import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest'
 import { useEffect } from 'react'
 import { act, fireEvent, render, screen } from '@testing-library/react'
+import { applyPass } from '@scriptonita/chess-football-engine'
 import { GameLayout } from './game-layout'
 import GameBoard from './game-board'
 import { CompactScoreboard } from './compact-scoreboard'
@@ -294,6 +295,17 @@ describe('MatchPanel under the board on a phone: folded, so the board gets the h
     resize(768, 1024)
     expect(screen.getByTestId('game-layout')).toHaveAttribute('data-layout', 'top')
     expect(screen.queryByTestId('panel-fold')).toBeNull()
+  })
+
+  it('a notice takes the words of End turn, which stays as its icon and keeps its name', () => {
+    const s = getInitialBoardState('white')
+    renderMatch(375, 640, { isMyTurn: false })
+    expect(screen.getByText('endTurn')).not.toHaveClass('sr-only')
+    // White's pass E6 → E8 is cut by the black queen on E7.
+    act(() => useGameStore.getState().setBoardState(applyPass(s, { x: 4, y: 7 }).boardState))
+    expect(screen.getByTestId('turn-notice')).toBeInTheDocument()
+    expect(screen.getByText('endTurn')).toHaveClass('sr-only')
+    expect(screen.getByRole('button', { name: 'endTurn' })).toBe(screen.getByTestId('end-turn'))
   })
 
   it('off turn, still offers what stands in for End turn, and the reason', () => {

@@ -140,6 +140,9 @@ export function MatchPanel({
     const offTurn = !isMyTurn && !!offTurnAction
     const endTurnInert = !isMyTurn && (!offTurnAction || !!offTurnAction.busy)
     const waitingNote = isMyTurn ? null : offTurnNote
+    // Folded, a notice needs the width of the row to be read whole: End turn lends it its
+    // words and stays as its icon. What stands in for End turn keeps them.
+    const iconOnly = folded && !!noticeView && !offTurn
     // Ending with action points left loses them: asked, with keeping on first. The
     // question belongs to its moment (side, turn, score): a board that jumps to a later
     // turn of the player's (a resync after the other device played) drops it unanswered.
@@ -262,7 +265,7 @@ export function MatchPanel({
                 {noticeView?.text ?? ''}
             </span>
 
-            <div className={cn('relative', folded && 'shrink-0 w-[128px]')}>
+            <div className={cn('relative', folded && (iconOnly ? 'shrink-0 w-[48px]' : 'shrink-0 w-[128px]'))}>
                 {/* Under the open history these controls are out of reach of the keyboard
                     and the screen reader too: inert, not just covered. */}
                 <div className="flex flex-col gap-3" inert={historyOpen}>
@@ -307,7 +310,7 @@ export function MatchPanel({
                             }}
                         >
                             {offTurn ? offTurnAction.icon : <Flag size={16} strokeWidth={2} aria-hidden="true" />}
-                            {offTurn ? offTurnAction.label : t('endTurn')}
+                            <span className={iconOnly ? 'sr-only' : undefined}>{offTurn ? offTurnAction.label : t('endTurn')}</span>
                         </Button>
                     </div>
                     {/* With the button, as tall as the rows they stand for: the turn changes,

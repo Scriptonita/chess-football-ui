@@ -75,7 +75,7 @@ export function TurnStatus({ isMyTurn, userSide, waitingLabel, pendingLabel, err
             {shown && (
                 // Two lines at most: the end of the sentence (whose turn it is now) is
                 // what matters, and a touch screen shows no title.
-                <span aria-hidden="true" data-testid="turn-notice" title={shown} className={cn('font-inter font-semibold line-clamp-2 min-w-0 text-warning', stacked ? 'text-xs leading-tight' : 'text-sm')}>
+                <span aria-hidden="true" data-testid="turn-notice" title={shown} className={cn('font-inter font-semibold min-w-0 text-warning', stacked ? 'text-xs leading-tight' : 'text-sm', stacked && !isMyTurn ? 'line-clamp-3' : 'line-clamp-2')}>
                     {shown}
                 </span>
             )}
