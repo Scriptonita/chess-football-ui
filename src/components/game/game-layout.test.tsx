@@ -1,6 +1,6 @@
 import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest'
 import { useEffect } from 'react'
-import { act, fireEvent, render, screen } from '@testing-library/react'
+import { cleanup, act, fireEvent, render, screen } from '@testing-library/react'
 import { applyPass } from '@scriptonita/chess-football-engine'
 import { GameLayout } from './game-layout'
 import GameBoard from './game-board'
@@ -307,6 +307,16 @@ describe('MatchPanel under the board on a phone: folded, so the board gets the h
       expect(panel()).not.toHaveAttribute('data-folded')
       expect(animate).not.toHaveBeenCalled()
     })
+  })
+
+  it('off turn, puts the turn where End turn was, and the way out away from it', () => {
+    renderMatch(375, 640)
+    expect(screen.getByTestId('turn-status')).not.toHaveClass('order-1')
+    cleanup()
+    renderMatch(375, 640, { isMyTurn: false, offTurnAction: { label: 'Other matches', onClick: () => {} } })
+    expect(screen.getByTestId('turn-status')).toHaveClass('order-1')
+    fireEvent.click(fold())
+    expect(screen.getByTestId('turn-status')).not.toHaveClass('order-1')
   })
 
   it('folding closes the history', () => {

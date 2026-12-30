@@ -257,7 +257,9 @@ export function MatchPanel({
                 // notice is seen in the turn's place.
                 notice={compact || selectedPieceId ? noticeView?.text : null}
                 stacked={folded}
-                className={folded ? 'flex-1 min-w-0' : undefined}
+                // Off turn it changes places with the button: whoever presses End turn by habit,
+                // when the turn has already passed, presses nothing.
+                className={folded ? cn('flex-1 min-w-0', offTurn && 'order-1') : undefined}
             />
             <RivalActions userSide={userSide} rivalName={rivalName} />
             {/* The notice, said once as it comes, without moving the focus or asking
@@ -311,7 +313,9 @@ export function MatchPanel({
                             }}
                         >
                             {offTurn ? offTurnAction.icon : <Flag size={16} strokeWidth={2} aria-hidden="true" />}
-                            <span className={iconOnly ? 'sr-only' : undefined}>{offTurn ? offTurnAction.label : t('endTurn')}</span>
+                            {/* Not animated either: it inherits the spacing of the letters, and would
+                                take it a frame late on its own. */}
+                            <span className={cn('transition-none', iconOnly && 'sr-only')}>{offTurn ? offTurnAction.label : t('endTurn')}</span>
                         </Button>
                     </div>
                     {/* With the button, as tall as the rows they stand for: the turn changes,

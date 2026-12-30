@@ -53,6 +53,9 @@ export function TurnStatus({ isMyTurn, userSide, waitingLabel, pendingLabel, err
         ? (isKickoffTurn(boardState) ? t('turnStatus.yoursKickoff') : t('turnStatus.yours', { n: turnNumber }))
         : failed ? error : waitingLabel ?? t('turnStatus.rival', { n: rivalTurn })
 
+    // Stacked, the player's turn, the pending label and the action points add up to the 3rem
+    // of the row (1.125 + 1 + 0.875): a third line that comes and goes must not resize the
+    // board. The same leading with two lines, so there is nothing to animate.
     return (
         <div data-testid="turn-status" className={cn('flex transition-none', stacked ? 'flex-col justify-center min-h-12' : 'items-center justify-between min-h-6', !stacked && (isMyTurn && pendingLabel ? 'gap-2' : 'gap-3'), className)}>
             <span
@@ -64,6 +67,7 @@ export function TurnStatus({ isMyTurn, userSide, waitingLabel, pendingLabel, err
                 className={cn(
                     'font-inter text-sm font-semibold',
                     stacked && !isMyTurn ? 'line-clamp-2 leading-tight' : 'truncate',
+                    stacked && isMyTurn && 'leading-[1.125rem]',
                     // Whose turn it is stays whole in a narrow panel: the pending label gives way.
                     isMyTurn && pendingLabel && 'shrink-0',
                     isMyTurn ? 'text-accent-green-light' : failed ? 'text-danger' : 'text-fg-muted',
@@ -86,7 +90,7 @@ export function TurnStatus({ isMyTurn, userSide, waitingLabel, pendingLabel, err
                 <span
                     role="img"
                     aria-label={t('actionPointsAriaLabel', { remaining: actionPoints, total: max })}
-                    className="flex items-center gap-1 shrink-0 font-mono text-sm text-move-highlight tabular-nums"
+                    className={cn('flex items-center gap-1 shrink-0 font-mono text-sm text-move-highlight tabular-nums', stacked && 'leading-[0.875rem]')}
                 >
                     {kingMustRelease && <Crown size={14} data-testid="king-must-release" className="fill-current" aria-hidden="true" />}
                     <Zap size={14} aria-hidden="true" />

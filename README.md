@@ -147,7 +147,8 @@ of centring `Football` itself.
   is «Volver · Menú» (`back.verb`), which holds the visible text (WCAG 2.5.3).
 - Under the board in a compact container (a phone held upright) it starts folded to one row:
   a button that shows the options, the turn with its action points, and End turn (or
-  `offTurnAction`). The board takes the height this frees: at 375 × 640 its squares go from
+  `offTurnAction`, which then goes before the turn: where End turn was there is nothing to
+  press). The row keeps its height whatever it says. The board takes the height this frees: at 375 × 640 its squares go from
   23 to 38 px. The button opens the whole panel and another press folds it again; its names
   are `panel.open` and `panel.fold`, two new i18n keys each app must define. Folded, move
   and pass are not missed: a square that allows both asks on the board. Beside the board,
