@@ -156,9 +156,11 @@ export default function GameBoard({ userSide, perspective, showCoordinates = fal
     const gridRef = useRef<HTMLDivElement>(null)
 
     // The choice belongs to the board, the selection and the mode it was asked on: any
-    // change (the turn passes, the rival plays, a mode is chosen) closes it.
+    // change (the turn passes, the rival plays, a mode is chosen) closes it. So does the
+    // pass preview, which a touch never leaves: it was drawn from whoever got the ball next.
     useEffect(() => {
         setDisambiguateAt(null)
+        setHoveredPassAt(null)
     }, [boardState, selectedPieceId, interactionMode])
 
     // Pieces currently travelling between squares (framer-motion drives the
