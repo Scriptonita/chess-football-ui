@@ -79,6 +79,8 @@ const STATIC_I18N_KEYS = [
   'pass',
   'passUsed.passed',
   'passUsed.passedAndMoved',
+  'panel.fold',
+  'panel.open',
   'rivalCard.close',
   'rivalCard.kind.bot',
   'rivalCard.kind.human',

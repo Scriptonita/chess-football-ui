@@ -1,9 +1,10 @@
 import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest'
 import { useEffect } from 'react'
-import { act, render, screen } from '@testing-library/react'
+import { act, fireEvent, render, screen } from '@testing-library/react'
 import { GameLayout } from './game-layout'
 import GameBoard from './game-board'
 import { CompactScoreboard } from './compact-scoreboard'
+import { MatchPanel } from './match-panel'
 import { useGameStore, getInitialBoardState } from '../../store/use-game-store'
 import { boardSize, computeGameLayout, type GameLayoutResult } from '../../lib/board-layout'
 
@@ -229,5 +230,76 @@ describe('GameLayout (UX-DR-I2, Story 8.1)', () => {
     renderLayout(undefined, { showCoordinates: true })
     const classes = [...screen.getByTestId('game-layout').querySelectorAll('[class]')].map(el => el.getAttribute('class')).join(' ')
     expect(classes).not.toMatch(/\b(sm|md|lg|xl):|dvh|@container/)
+  })
+})
+
+describe('MatchPanel under the board on a phone: folded, so the board gets the height', () => {
+  const renderMatch = (width: number, height: number, props: Partial<React.ComponentProps<typeof MatchPanel>> = {}) => {
+    size = { width, height }
+    return render(
+      <GameLayout
+        scoreboard={<CompactScoreboard userSide="white" goalTarget={3} />}
+        board={<GameBoard userSide="white" />}
+        panel={<MatchPanel back={{ label: 'Menú', onClick: () => {} }} isMyTurn onEndTurn={() => {}} userSide="white" context="Saved" {...props} />}
+      />,
+    )
+  }
+  const panel = () => screen.getByTestId('match-panel')
+  const fold = () => screen.getByTestId('panel-fold')
+
+  it('starts with the options, the turn and End turn, and nothing else', () => {
+    renderMatch(375, 640)
+    expect(panel()).toHaveAttribute('data-folded', 'true')
+    expect(screen.getByTestId('turn-status')).toBeInTheDocument()
+    expect(screen.getByTestId('end-turn')).toBeInTheDocument()
+    expect(screen.queryByRole('group')).toBeNull()
+    expect(screen.queryByTestId('match-context')).toBeNull()
+    expect(screen.getByTestId('match-history-button')).toHaveClass('hidden')
+  })
+
+  it('opens and folds with the same button, which keeps the focus and says what it does', () => {
+    renderMatch(375, 640)
+    const button = fold()
+    const live = screen.getByTestId('turn-status').querySelector('[role="status"]')
+    button.focus()
+    expect(button).toHaveAccessibleName('panel.open')
+    fireEvent.click(button)
+    expect(panel()).not.toHaveAttribute('data-folded')
+    expect(screen.getByRole('group')).toBeInTheDocument()
+    expect(screen.getByTestId('match-context')).toHaveTextContent('Saved')
+    expect(screen.getByTestId('match-history-button')).not.toHaveClass('hidden')
+    expect(fold()).toBe(button)
+    expect(button).toHaveFocus()
+    expect(button).toHaveAccessibleName('panel.fold')
+    // The turn's live region is not remounted: it would be announced again.
+    expect(screen.getByTestId('turn-status').querySelector('[role="status"]')).toBe(live)
+    fireEvent.click(button)
+    expect(panel()).toHaveAttribute('data-folded', 'true')
+  })
+
+  it('folding closes the history', () => {
+    renderMatch(375, 640)
+    fireEvent.click(fold())
+    fireEvent.click(screen.getByTestId('match-history-button'))
+    expect(screen.getByTestId('match-history-list')).toBeInTheDocument()
+    fireEvent.click(fold())
+    expect(screen.queryByTestId('match-history-list')).toBeNull()
+  })
+
+  it('is whole beside the board and on a big container, with no button to fold it', () => {
+    renderMatch(740, 360)
+    expect(screen.getByTestId('game-layout')).toHaveAttribute('data-layout', 'side')
+    expect(panel()).not.toHaveAttribute('data-folded')
+    expect(screen.queryByTestId('panel-fold')).toBeNull()
+    resize(768, 1024)
+    expect(screen.getByTestId('game-layout')).toHaveAttribute('data-layout', 'top')
+    expect(screen.queryByTestId('panel-fold')).toBeNull()
+  })
+
+  it('off turn, still offers what stands in for End turn, and the reason', () => {
+    renderMatch(375, 640, { isMyTurn: false, turnError: 'It failed', offTurnAction: { label: 'Retry', onClick: () => {} }, offTurnNote: 'A note' })
+    expect(screen.getByRole('button', { name: 'Retry' })).toBeInTheDocument()
+    expect(screen.getByTestId('turn-status')).toHaveTextContent('It failed')
+    expect(screen.queryByTestId('off-turn-note')).toBeNull()
   })
 })

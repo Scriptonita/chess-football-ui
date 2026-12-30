@@ -1,6 +1,6 @@
 import { useEffect, useId, useRef, useState, type ReactNode } from 'react'
 import { createPortal } from 'react-dom'
-import { ArrowLeft, ChevronDown, Flag, Move } from 'lucide-react'
+import { ArrowLeft, ChevronDown, Flag, Maximize2, Menu, Move } from 'lucide-react'
 import { getValidMoves, getValidPasses, squareName, SHORT_KEY } from '@scriptonita/chess-football-engine'
 import type { BoardState, MoveHistoryEntry, Side } from '@scriptonita/chess-football-engine'
 import { useGameStore } from '../../store/use-game-store'
@@ -99,6 +99,11 @@ export interface MatchPanelProps {
  *
  * Every row keeps its height whoever plays, so the layout never resizes the board
  * in the middle of a turn.
+ *
+ * Under the board on a phone it starts folded to one row (the options, the turn with
+ * its action points, and End turn), and the board takes the rest: open, it left squares
+ * of 23 px on a 375 × 640 screen. The options button opens it, and another folds it.
+ * No play is lost: a square that allows both a move and a pass asks on the board.
  */
 export function MatchPanel({
     back, isMyTurn, waitingLabel, pendingLabel, turnError, kingMustRelease = false, onEndTurn, offTurnAction, offTurnNote, userSide, rivalName: rivalNameProp, rival, context, className,
@@ -107,6 +112,10 @@ export function MatchPanel({
     const t = useGameT()
     const gameLayout = useGameLayout()
     const compact = gameLayout?.layout.compact ?? false
+    const [unfolded, setUnfolded] = useState(false)
+    // Beside the board the panel takes nothing from it: only stacked does it fold.
+    const foldable = compact && gameLayout?.layout.mode === 'top'
+    const folded = foldable && !unfolded
     // What changed the possession or the turn (Story 8.7), until the next action.
     const notice = useMatchNotice()
     const noticeView = notice ? describeMatchNotice(notice, t, userSide, rivalName) : null
@@ -185,7 +194,8 @@ export function MatchPanel({
         <div
             ref={rootRef}
             data-testid="match-panel"
-            className={cn('flex flex-col gap-3 rounded-xl bg-bg-secondary border border-border-subtle p-[12px]', className)}
+            data-folded={folded ? 'true' : undefined}
+            className={cn('flex rounded-xl bg-bg-secondary border border-border-subtle', folded ? 'items-center gap-[8px] p-[6px]' : 'flex-col gap-3 p-[12px]', className)}
         >
             {/* Padding and gaps in px: with the text enlarged the words need that room. */}
             <div className="flex items-center gap-[8px] min-w-0">
@@ -194,7 +204,7 @@ export function MatchPanel({
                     onClick={back.onClick}
                     // «Volver · Menú»: says it leaves, and holds the visible text (WCAG 2.5.3).
                     aria-label={`${t('back.verb')} · ${back.label}`}
-                    className="h-11 px-[10px] -ml-1 shrink-0 flex items-center gap-1.5 rounded-md font-inter text-sm font-semibold text-fg-secondary hover:text-fg-primary transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent-green"
+                    className={cn('h-11 px-[10px] -ml-1 shrink-0 flex items-center gap-1.5 rounded-md font-inter text-sm font-semibold text-fg-secondary hover:text-fg-primary transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent-green', folded && 'hidden')}
                 >
                     {back.icon ?? <ArrowLeft size={18} aria-hidden="true" />}
                     {back.label}
@@ -206,12 +216,25 @@ export function MatchPanel({
                     userSide={userSide}
                     rivalName={rivalName}
                     onClick={() => setHistoryOpen(o => !o)}
+                    className={folded ? 'hidden' : undefined}
                 />
-                <KeyboardShortcutsButton className="shrink-0" />
+                <KeyboardShortcutsButton className={cn('shrink-0', folded && 'hidden')} />
+                {foldable && (
+                    // One button for both, so the focus stays on it when it is pressed.
+                    <button
+                        type="button"
+                        data-testid="panel-fold"
+                        onClick={() => { setUnfolded(folded); setHistoryOpen(false) }}
+                        aria-label={t(folded ? 'panel.open' : 'panel.fold')}
+                        className="w-11 h-11 shrink-0 flex items-center justify-center rounded-md text-fg-secondary hover:text-fg-primary hover:bg-bg-surface transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent-green"
+                    >
+                        {folded ? <Menu size={20} aria-hidden="true" /> : <Maximize2 size={18} aria-hidden="true" />}
+                    </button>
+                )}
             </div>
 
             {/* Truthy only: a host's `cond && <X/>` that is false draws no empty row. */}
-            {context ? (
+            {context && !folded ? (
                 <div data-testid="match-context" className="h-5 -mt-1 flex items-center gap-1 min-w-0 overflow-hidden whitespace-nowrap font-inter text-xs text-fg-muted">
                     {context}
                 </div>
@@ -229,6 +252,8 @@ export function MatchPanel({
                 // Where the card does not show it (compact, or a piece selected), the
                 // notice is seen in the turn's place.
                 notice={compact || selectedPieceId ? noticeView?.text : null}
+                stacked={folded}
+                className={folded ? 'flex-1 min-w-0' : undefined}
             />
             <RivalActions userSide={userSide} rivalName={rivalName} />
             {/* The notice, said once as it comes, without moving the focus or asking
@@ -237,7 +262,7 @@ export function MatchPanel({
                 {noticeView?.text ?? ''}
             </span>
 
-            <div className="relative">
+            <div className={cn('relative', folded && 'shrink-0 w-[128px]')}>
                 {/* Under the open history these controls are out of reach of the keyboard
                     and the screen reader too: inert, not just covered. */}
                 <div className="flex flex-col gap-3" inert={historyOpen}>
@@ -251,7 +276,7 @@ export function MatchPanel({
                     {/* The room before End turn comes and goes with the group. As padding of what
                         stays, a client that animates everything (or cuts every animation to
                         an instant) would apply it a frame late, and the board would jump. */}
-                    {!waitingNote && <div className="pb-2"><ModeGroup isMyTurn={isMyTurn} /></div>}
+                    {!waitingNote && !folded && <div className="pb-2"><ModeGroup isMyTurn={isMyTurn} /></div>}
                     {/* With the note, the button goes where move and pass were, and the note where
                         End turn was: whoever presses End turn by habit, when the turn has
                         already passed, presses nothing. */}
@@ -267,7 +292,7 @@ export function MatchPanel({
                             // Only its colours are animated: with the spacing of the letters going
                             // from one label to the other, the new one took two lines on the way in
                             // a narrow panel, and the panel jumped.
-                            className={cn('w-full h-auto min-h-12 py-1 whitespace-normal gap-2 transition-[color,background-color,border-color,opacity]', !offTurn && 'tracking-[1.5px]', endTurnInert && 'opacity-40 cursor-default')}
+                            className={cn(folded && 'px-[8px] text-sm leading-tight', 'w-full h-auto min-h-12 py-1 whitespace-normal gap-2 transition-[color,background-color,border-color,opacity]', !offTurn && !folded && 'tracking-[1.5px]', endTurnInert && 'opacity-40 cursor-default')}
                             aria-disabled={endTurnInert || undefined}
                             // Enter held on the question's answer goes on repeating here, where
                             // the focus comes back: it is not a second answer.
@@ -287,7 +312,7 @@ export function MatchPanel({
                     </div>
                     {/* With the button, as tall as the rows they stand for: the turn changes,
                         the board stays. Only an enlarged text makes it taller, never cut. */}
-                    {waitingNote && (
+                    {waitingNote && !folded && (
                         <p data-testid="off-turn-note" className="min-h-13 flex items-center font-inter text-sm leading-snug text-fg-secondary">{waitingNote}</p>
                     )}
                 </div>
@@ -378,10 +403,11 @@ interface HistoryButtonProps {
     userSide: Side | null
     rivalName?: string
     onClick: () => void
+    className?: string
     ref: React.Ref<HTMLButtonElement>
 }
 
-function HistoryButton({ open, controls, userSide, rivalName, onClick, ref }: HistoryButtonProps) {
+function HistoryButton({ open, controls, userSide, rivalName, onClick, className, ref }: HistoryButtonProps) {
     const t = useGameT()
     const last = useGameStore(s => s.boardState?.moveHistory?.at(-1))
     // A goal starts the history again from the kick-off: the score says the match is
@@ -400,7 +426,7 @@ function HistoryButton({ open, controls, userSide, rivalName, onClick, ref }: Hi
             aria-controls={open ? controls : undefined}
             title={label}
             data-testid="match-history-button"
-            className="h-11 flex-1 min-w-0 flex items-center justify-end gap-1 px-[8px] rounded-md font-inter text-xs text-fg-secondary hover:text-fg-primary hover:bg-bg-surface transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent-green"
+            className={cn('h-11 flex-1 min-w-0 flex items-center justify-end gap-1 px-[8px] rounded-md font-inter text-xs text-fg-secondary hover:text-fg-primary hover:bg-bg-surface transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent-green', className)}
         >
             <span className="truncate">{label}</span>
             <span className="sr-only">{`, ${t('history.viewAll')}`}</span>

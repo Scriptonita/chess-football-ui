@@ -125,7 +125,7 @@ New `game` keys: `scoreboard.you`, `scoreboard.rival`, `scoreboard.firstTo` (`{g
 `scoreboard.summary` (`{you}`, `{rival}`, `{youTeam}`, `{rivalTeam}`, `{goals}`),
 `turnStatus.yours` and `turnStatus.rival` (`{n}`).
 
-### Match panel (0.11.0)
+### Match panel (0.12.0)
 
 `MatchPanel` is the panel a match screen gives `GameLayout` (Story 8.2, UX-DR-I3, UX-DR-I6).
 
@@ -133,6 +133,13 @@ New `game` keys: `scoreboard.you`, `scoreboard.rival`, `scoreboard.firstTo` (`{g
   «Cuadro» in a championship, «Partidas» in a duel), the history and the shortcuts.
   Leaving, looking back and help are there in every size. The way back's accessible name
   is «Volver · Menú» (`back.verb`), which holds the visible text (WCAG 2.5.3).
+- Under the board in a compact container (a phone held upright) it starts folded to one row:
+  a button that shows the options, the turn with its action points, and End turn (or
+  `offTurnAction`). The board takes the height this frees: at 375 × 640 its squares go from
+  23 to 38 px. The button opens the whole panel and another press folds it again; its names
+  are `panel.open` and `panel.fold`, two new i18n keys each app must define. Folded, move
+  and pass are not missed: a square that allows both asks on the board. Beside the board,
+  or in a bigger container, the panel is always whole.
 - Then `TurnStatus`, the ball holder and the selected piece (left out when compact), the
   move and pass group, and End turn last, apart from the way back.
 - Move and pass are shown, except in a wait with `offTurnNote`, and enabled only when the board would offer that action to
