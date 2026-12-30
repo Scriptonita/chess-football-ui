@@ -63,6 +63,22 @@ describe('PitchMarkings', () => {
   })
 })
 
+describe('PitchMarkings — the outer line', () => {
+  it('runs along the very edge of the pitch, and the other lines reach it', () => {
+    const { container } = render(<PitchMarkings />)
+    const svg = container.querySelector('svg') as SVGSVGElement
+    // Half its width falls outside the squares.
+    expect(svg).toHaveClass('overflow-visible')
+    const chalk = container.querySelector('[data-layer="chalk"]') as SVGGElement
+    const box = (el: Element) => ['x', 'y', 'width', 'height'].map(a => Number(el.getAttribute(a)))
+    const [touchline, ...goalBoxes] = [...chalk.querySelectorAll('rect')].map(box)
+    expect(touchline).toEqual([0, 0, 9, 12])
+    expect(goalBoxes).toEqual([[2, 0, 5, 2], [2, 10, 5, 2]])
+    const halfway = chalk.querySelector('line')!
+    expect([halfway.getAttribute('x1'), halfway.getAttribute('x2')]).toEqual(['0', '9'])
+  })
+})
+
 describe('PitchSurface', () => {
   it('renders the 9x12 grid of squares with the shared square classes', () => {
     const { container } = render(<PitchSurface />)

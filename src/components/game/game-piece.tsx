@@ -1,14 +1,7 @@
-import { Piece } from '@scriptonita/chess-football-engine'
+import { useId } from 'react'
+import type { Piece } from '@scriptonita/chess-football-engine'
 import { cn } from '../../lib/utils'
-import {
-    ChessKing,
-    ChessQueen,
-    ChessRook,
-    ChessBishop,
-    ChessKnight,
-    ShieldQuestion,
-    type LucideIcon,
-} from 'lucide-react'
+import { CHIP_SHAPE, FIGURE } from './piece-shapes'
 
 interface GamePieceProps {
     piece: Piece
@@ -23,24 +16,8 @@ interface GamePieceProps {
     isMoving?: boolean
 }
 
-const PIECE_ICON: Record<Piece['type'], LucideIcon> = {
-    king: ChessKing,
-    queen: ChessQueen,
-    rook: ChessRook,
-    bishop: ChessBishop,
-    knight: ChessKnight,
-}
-
-// Embossed glyph: with the light source at the top-left (same as the chip's
-// radial gradient), a raised figure catches a thin highlight on its upper edge
-// and casts a short shadow below. Tuned per side so it reads on both chips.
-const EMBOSS_FILTER: Record<Piece['side'], string> = {
-    white: 'drop-shadow(0 -0.75px 0 rgba(255,255,255,0.65)) drop-shadow(0 1.25px 1px rgba(0,0,0,0.45))',
-    black: 'drop-shadow(0 -0.5px 0 rgba(255,255,255,0.3)) drop-shadow(0 1.25px 1.5px rgba(0,0,0,0.8))',
-}
-
 /**
- * "Already moved this turn" is said ONE way: the glyph fades to grey, and the
+ * "Already moved this turn" is said ONE way: the figure fades to grey, and the
  * chip is left alone. It used to be said three times at once — desaturate +
  * darken the whole piece, then 70 % opacity on top — and the opacity was the
  * problem: a translucent black chip takes on the green beneath it and all but
@@ -56,23 +33,64 @@ export const MOVED_GLYPH_COLOR: Record<Piece['side'], string> = {
     black: '#bdbdc3',
 }
 
-export const PieceIcon = ({ type, side, moved = false }: { type: Piece['type']; side: Piece['side']; moved?: boolean }) => {
-    const Icon = PIECE_ICON[type] ?? ShieldQuestion
-    // Size scales with the board container width (cqw); clamp keeps the glyph
-    // readable on small screens and avoids overflow on very large ones.
-    const style: React.CSSProperties = {
-        width: 'clamp(16px, 7.4cqw, 44px)',
-        height: 'clamp(16px, 7.4cqw, 44px)',
-        filter: EMBOSS_FILTER[side],
-        ...(moved ? { color: MOVED_GLYPH_COLOR[side] } : null),
-    }
-    return <Icon style={style} strokeWidth={2} aria-hidden="true" />
+/** Light from the top left: the face, and the bevel round its edge, bright there and dark opposite. */
+export const CHIP: Record<Piece['side'], { face: [string, string, string], bevel: [string, string, string], edge: number, figure: string }> = {
+    white: { face: ['#ffffff', '#f4f4f5', '#d0d0d7'], bevel: ['#ffffff', '#d9d9e0', '#85858f'], edge: 0.35, figure: '#09090b' },
+    black: { face: ['#4a4a53', '#1c1c1f', '#08080a'], bevel: ['#a2a2ae', '#3c3c44', '#000000'], edge: 0.8, figure: '#fafafa' },
 }
 
-// 3D piece styling: radial gradient for top-left light source + layered
-// box-shadows (inner highlight, inner bottom shade, outer drop shadows) to
-// suggest a chip floating slightly above the board. Used as-is by standalone
-// chips (e.g. the ball-holder badge in the board toolbar).
+interface PieceChipProps {
+    type: Piece['type']
+    side: Piece['side']
+    /** Already moved this turn: only the figure fades. */
+    moved?: boolean
+    isSelected?: boolean
+    hasBall?: boolean
+}
+
+/** A piece's chip, its shape and its figure: fills its box, which must be square and positioned. */
+export function PieceChip({ type, side, moved = false, isSelected = false, hasBall = false }: PieceChipProps) {
+    const id = useId()
+    const shape = CHIP_SHAPE[type]
+    const figure = FIGURE[type]
+    const { face, bevel, edge, figure: ink } = CHIP[side]
+    const outline = { d: shape, fill: 'none', strokeLinejoin: 'round' as const }
+    return (
+        <svg data-testid="piece-chip" data-shape={type} viewBox="0 0 100 100" className="absolute inset-0 w-full h-full overflow-visible" aria-hidden="true">
+            <defs>
+                <clipPath id={`${id}clip`}><path d={shape} /></clipPath>
+                {([['face', face], ['bevel', bevel]] as const).map(([name, stops]) => (
+                    <linearGradient key={name} id={id + name} x1="0.1" y1="0" x2="0.9" y2="1">
+                        {stops.map((color, i) => <stop key={i} offset={i / 2} stopColor={color} />)}
+                    </linearGradient>
+                ))}
+            </defs>
+
+            {/* Round the shape, so it is still told by it: the selection outside, the ball inside. */}
+            {isSelected && (
+                <g data-testid="selected-outline" strokeWidth="26">
+                    <path {...outline} stroke="var(--accent-green)" />
+                    <path {...outline} stroke="var(--accent-green-light)" className="animate-pulse motion-reduce:animate-none" />
+                </g>
+            )}
+            {hasBall && <path data-testid="carrier-outline" {...outline} stroke="var(--ball-holder)" strokeWidth="14" />}
+
+            <path d={shape} fill={`url(#${id}face)`} stroke="#000" strokeOpacity={edge} strokeWidth="2" strokeLinejoin="round" />
+            <path {...outline} clipPath={`url(#${id}clip)`} stroke={`url(#${id}bevel)`} strokeWidth="13" />
+
+            <g data-testid="piece-figure" transform={type === 'bishop' ? FIGURE_AT.bishop : FIGURE_AT.other} style={{ color: moved ? MOVED_GLYPH_COLOR[side] : ink }}>
+                <path d={figure.d} fill="currentColor" />
+                {figure.cut && <path d={figure.cut} fill="none" stroke={face[1]} strokeWidth="3.4" strokeLinecap="round" />}
+            </g>
+        </svg>
+    )
+}
+
+// The figure's 48 units over the chip's 100, centred.
+const centred = (scale: number) => `translate(${50 - 24 * scale} ${50 - 24 * scale}) scale(${scale})`
+const FIGURE_AT = { bishop: centred(1.26), other: centred(1.37) }
+
+// A side's colour on its own, with no piece: the dots of the scoreboard.
 export const WHITE_PIECE_STYLE: React.CSSProperties = {
     background: 'radial-gradient(circle at 30% 25%, #ffffff 0%, #f4f4f5 55%, #d4d4d8 100%)',
     boxShadow: [
@@ -97,74 +115,35 @@ export const BLACK_PIECE_STYLE: React.CSSProperties = {
     color: '#fafafa',
 }
 
-// On the board the ground shadow is a separate blurred layer (see below), so
-// the chip itself only keeps its bevel plus a tight contact edge — stacking the
-// toolbar's drop shadows on top would double up and read as smudged.
-const ON_BOARD_CHIP_STYLE: Record<Piece['side'], React.CSSProperties> = {
-    white: {
-        ...WHITE_PIECE_STYLE,
-        boxShadow: [
-            'inset 0 1.5px 1px rgba(255,255,255,0.95)',
-            'inset 0 -2px 3px rgba(0,0,0,0.18)',
-            '0 1px 1px rgba(0,0,0,0.35)',
-        ].join(', '),
-    },
-    black: {
-        ...BLACK_PIECE_STYLE,
-        boxShadow: [
-            'inset 0 1.5px 1px rgba(255,255,255,0.22)',
-            'inset 0 -2px 3px rgba(0,0,0,0.6)',
-            '0 1px 1px rgba(0,0,0,0.5)',
-        ].join(', '),
-    },
-}
-
 export default function GamePiece({ piece, isSelected, hasBall, onClick, isMoving = false }: GamePieceProps) {
-    const chipStyle = ON_BOARD_CHIP_STYLE[piece.side]
-
     return (
         <div
             onClick={onClick}
             data-moved={piece.hasMovedThisTurn ? 'true' : 'false'}
             className={cn(
-                "relative w-[88%] h-[88%] rounded-full cursor-pointer z-10 transition-transform duration-200 ease-out motion-reduce:transition-none",
-                // `--primary` was the package's one remaining shadcn token, and
-                // CrazyGames had to define it by hand just to make the selection
-                // ring visible. It is part of the design system now.
-                isSelected && "ring-4 ring-accent-green scale-110 z-30",
+                "relative w-[92%] h-[92%] cursor-pointer z-10 transition-transform duration-200 ease-out motion-reduce:transition-none",
+                isSelected && "scale-110 z-30",
                 isMoving && "scale-[1.08] z-40",
             )}
         >
             {/* Ground shadow — light comes from the top-left, so it falls to the
                 bottom-right. While moving the chip is "lifted": the shadow drops
                 further away, spreads and fades, then snaps back on landing. */}
-            <div
+            <svg
+                viewBox="0 0 100 100"
                 aria-hidden="true"
                 data-testid="piece-shadow"
                 data-lifted={isMoving ? 'true' : 'false'}
                 className={cn(
-                    "absolute inset-0 rounded-full bg-black pointer-events-none transition-all duration-200 ease-out motion-reduce:transition-none",
+                    "absolute inset-0 w-full h-full overflow-visible pointer-events-none transition-all duration-200 ease-out motion-reduce:transition-none",
                     isMoving
                         ? "translate-x-[9%] translate-y-[24%] scale-[1.04] opacity-35 blur-[5px]"
-                        : "translate-x-[4%] translate-y-[9%] scale-95 opacity-50 blur-[3px]",
+                        : "translate-x-[4%] translate-y-[9%] opacity-50 blur-[2px]",
                 )}
-            />
-
-            <div
-                data-testid="piece-chip"
-                style={chipStyle}
-                className="absolute inset-0 rounded-full flex items-center justify-center"
             >
-                <PieceIcon type={piece.type} side={piece.side} moved={piece.hasMovedThisTurn} />
-
-                {hasBall && (
-                    <div className="absolute inset-0 rounded-full ring-2 ring-ball-holder pointer-events-none" />
-                )}
-
-                {isSelected && (
-                    <div className="absolute inset-0 rounded-full animate-pulse motion-reduce:animate-none ring-2 ring-accent-green-light ring-offset-2 ring-offset-transparent" />
-                )}
-            </div>
+                <path d={CHIP_SHAPE[piece.type]} />
+            </svg>
+            <PieceChip type={piece.type} side={piece.side} moved={piece.hasMovedThisTurn} isSelected={isSelected} hasBall={hasBall} />
         </div>
     )
 }

@@ -65,3 +65,21 @@ export const Football = ({ className }: FootballProps) => {
         </svg>
     )
 }
+
+/**
+ * The ball on its square: in the middle while it is loose, on the corner of the piece that
+ * carries it, so it never hides which piece that is. Fills its box, which must be the
+ * square's and positioned.
+ */
+export const BallOnSquare = ({ held }: { held: boolean }) => (
+    <div className="absolute inset-0 pointer-events-none">
+        <div
+            data-testid="ball"
+            data-held={held ? 'true' : 'false'}
+            className="absolute transition-all duration-200 ease-out motion-reduce:transition-none"
+            style={held ? { left: '60%', top: '60%', width: '44%', height: '44%' } : { left: '20%', top: '20%', width: '60%', height: '60%' }}
+        >
+            <Football />
+        </div>
+    </div>
+)

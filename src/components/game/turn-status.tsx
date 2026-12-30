@@ -25,6 +25,8 @@ interface TurnStatusProps {
      * Seen only: the panel says it in its own live region, and the turn keeps its own.
      */
     notice?: string | null
+    /** In a narrow place: the action points go under the turn, and words wrap to two lines. */
+    stacked?: boolean
     className?: string
 }
 
@@ -33,7 +35,7 @@ interface TurnStatusProps {
  * «⚡ 4/5 PA», or the rival's turn. It is the live region that announces whose turn
  * it is, so it stays mounted; the action points only show on the player's turn.
  */
-export function TurnStatus({ isMyTurn, userSide, waitingLabel, pendingLabel, error, kingMustRelease = false, notice, className }: TurnStatusProps) {
+export function TurnStatus({ isMyTurn, userSide, waitingLabel, pendingLabel, error, kingMustRelease = false, notice, stacked = false, className }: TurnStatusProps) {
     const t = useGameT()
     const boardState = useGameStore(s => s.boardState)
     if (!boardState) return null
@@ -51,8 +53,11 @@ export function TurnStatus({ isMyTurn, userSide, waitingLabel, pendingLabel, err
         ? (isKickoffTurn(boardState) ? t('turnStatus.yoursKickoff') : t('turnStatus.yours', { n: turnNumber }))
         : failed ? error : waitingLabel ?? t('turnStatus.rival', { n: rivalTurn })
 
+    // Stacked, the player's turn, the pending label and the action points add up to the 3rem
+    // of the row (1.125 + 1 + 0.875): a third line that comes and goes must not resize the
+    // board. The same leading with two lines, so there is nothing to animate.
     return (
-        <div data-testid="turn-status" className={cn('flex items-center justify-between min-h-6', isMyTurn && pendingLabel ? 'gap-2' : 'gap-3', className)}>
+        <div data-testid="turn-status" className={cn('flex transition-none', stacked ? 'flex-col justify-center min-h-12' : 'items-center justify-between min-h-6', !stacked && (isMyTurn && pendingLabel ? 'gap-2' : 'gap-3'), className)}>
             <span
                 role="status"
                 aria-live="polite"
@@ -60,7 +65,9 @@ export function TurnStatus({ isMyTurn, userSide, waitingLabel, pendingLabel, err
                 data-tone={failed ? 'danger' : undefined}
                 title={failed ? error : undefined}
                 className={cn(
-                    'font-inter text-sm font-semibold truncate',
+                    'font-inter text-sm font-semibold',
+                    stacked && !isMyTurn ? 'line-clamp-2 leading-tight' : 'truncate',
+                    stacked && isMyTurn && 'leading-[1.125rem]',
                     // Whose turn it is stays whole in a narrow panel: the pending label gives way.
                     isMyTurn && pendingLabel && 'shrink-0',
                     isMyTurn ? 'text-accent-green-light' : failed ? 'text-danger' : 'text-fg-muted',
@@ -72,18 +79,18 @@ export function TurnStatus({ isMyTurn, userSide, waitingLabel, pendingLabel, err
             {shown && (
                 // Two lines at most: the end of the sentence (whose turn it is now) is
                 // what matters, and a touch screen shows no title.
-                <span aria-hidden="true" data-testid="turn-notice" title={shown} className="font-inter text-sm font-semibold line-clamp-2 min-w-0 text-warning">
+                <span aria-hidden="true" data-testid="turn-notice" title={shown} className={cn('font-inter font-semibold min-w-0 text-warning', stacked ? 'text-xs leading-tight' : 'text-sm', stacked && !isMyTurn ? 'line-clamp-3' : 'line-clamp-2')}>
                     {shown}
                 </span>
             )}
-            {pendingLabel && (isMyTurn || shown) && (
-                <span data-testid="turn-pending" title={pendingLabel} className={cn('ml-auto font-inter text-xs text-fg-muted', shown ? 'shrink-0' : 'min-w-0 truncate')}>{pendingLabel}</span>
+            {pendingLabel && !(stacked && shown) && (isMyTurn || shown) && (
+                <span data-testid="turn-pending" title={pendingLabel} className={cn('font-inter text-xs text-fg-muted', !stacked && 'ml-auto', shown ? 'shrink-0' : 'min-w-0 truncate')}>{pendingLabel}</span>
             )}
             {isMyTurn && (
                 <span
                     role="img"
                     aria-label={t('actionPointsAriaLabel', { remaining: actionPoints, total: max })}
-                    className="flex items-center gap-1 shrink-0 font-mono text-sm text-move-highlight tabular-nums"
+                    className={cn('flex items-center gap-1 shrink-0 font-mono text-sm text-move-highlight tabular-nums', stacked && 'leading-[0.875rem]')}
                 >
                     {kingMustRelease && <Crown size={14} data-testid="king-must-release" className="fill-current" aria-hidden="true" />}
                     <Zap size={14} aria-hidden="true" />
