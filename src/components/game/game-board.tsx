@@ -728,7 +728,9 @@ export default function GameBoard({ userSide, perspective, showCoordinates = fal
                 // CrazyGames pitch. It is a token now (see README). Same frame at
                 // every size: its 4 px are part of the layout's arithmetic. Padding, not a border:
                 // what clips the rounded corners must not cut the touchline, half over it.
-                "mx-auto bg-field-frame overflow-hidden rounded-xl shadow-2xl p-[4px]",
+                // `transition-none`, like the slot it is in: were it a frame late, what is laid over
+                // the board would measure it at its old size.
+                "mx-auto bg-field-frame overflow-hidden rounded-xl shadow-2xl p-[4px] transition-none",
                 frameWidth === undefined && "w-full",
                 !showCoordinates && className,
             )}
@@ -932,7 +934,7 @@ export default function GameBoard({ userSide, perspective, showCoordinates = fal
     const ranksTopToBottom = flipped ? [...RANK_LABELS] : [...RANK_LABELS].reverse()
     const filesLeftToRight = flipped ? [...FILE_LABELS].reverse() : [...FILE_LABELS]
     return (
-        <div className={cn('mx-auto', outerWidth === undefined && 'w-full', className)} style={outerWidth === undefined ? undefined : { width: outerWidth }}>
+        <div className={cn('mx-auto transition-none', outerWidth === undefined && 'w-full', className)} style={outerWidth === undefined ? undefined : { width: outerWidth }}>
             <div
                 className="grid gap-1 select-none"
                 style={{
