@@ -278,6 +278,37 @@ describe('MatchPanel under the board on a phone: folded, so the board gets the h
     expect(panel()).toHaveAttribute('data-folded', 'true')
   })
 
+  describe('the way there', () => {
+    const animate = vi.fn()
+    beforeEach(() => {
+      animate.mockClear()
+      Object.assign(HTMLElement.prototype, { animate, getAnimations: () => [] })
+      vi.spyOn(HTMLElement.prototype, 'getBoundingClientRect').mockReturnValue(new DOMRect(0, 0, 100, 100))
+    })
+    afterEach(() => {
+      Reflect.deleteProperty(HTMLElement.prototype, 'animate')
+      Reflect.deleteProperty(HTMLElement.prototype, 'getAnimations')
+    })
+
+    it('slides the three slots when the panel opens and when it folds, not on a resize', () => {
+      renderMatch(375, 640)
+      resize(390, 664)
+      expect(animate).not.toHaveBeenCalled()
+      fireEvent.click(fold())
+      expect(animate).toHaveBeenCalledTimes(3)
+      fireEvent.click(fold())
+      expect(animate).toHaveBeenCalledTimes(6)
+    })
+
+    it('changes at once with reduced motion', () => {
+      vi.stubGlobal('matchMedia', () => ({ matches: true }))
+      renderMatch(375, 640)
+      fireEvent.click(fold())
+      expect(panel()).not.toHaveAttribute('data-folded')
+      expect(animate).not.toHaveBeenCalled()
+    })
+  })
+
   it('folding closes the history', () => {
     renderMatch(375, 640)
     fireEvent.click(fold())

@@ -54,7 +54,7 @@ export function TurnStatus({ isMyTurn, userSide, waitingLabel, pendingLabel, err
         : failed ? error : waitingLabel ?? t('turnStatus.rival', { n: rivalTurn })
 
     return (
-        <div data-testid="turn-status" className={cn('flex', stacked ? 'flex-col justify-center min-h-12' : 'items-center justify-between min-h-6', !stacked && (isMyTurn && pendingLabel ? 'gap-2' : 'gap-3'), className)}>
+        <div data-testid="turn-status" className={cn('flex transition-none', stacked ? 'flex-col justify-center min-h-12' : 'items-center justify-between min-h-6', !stacked && (isMyTurn && pendingLabel ? 'gap-2' : 'gap-3'), className)}>
             <span
                 role="status"
                 aria-live="polite"

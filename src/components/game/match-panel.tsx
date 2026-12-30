@@ -112,10 +112,9 @@ export function MatchPanel({
     const t = useGameT()
     const gameLayout = useGameLayout()
     const compact = gameLayout?.layout.compact ?? false
-    const [unfolded, setUnfolded] = useState(false)
     // Beside the board the panel takes nothing from it: only stacked does it fold.
     const foldable = compact && gameLayout?.layout.mode === 'top'
-    const folded = foldable && !unfolded
+    const folded = foldable && !gameLayout?.panelUnfolded
     // What changed the possession or the turn (Story 8.7), until the next action.
     const notice = useMatchNotice()
     const noticeView = notice ? describeMatchNotice(notice, t, userSide, rivalName) : null
@@ -198,7 +197,9 @@ export function MatchPanel({
             ref={rootRef}
             data-testid="match-panel"
             data-folded={folded ? 'true' : undefined}
-            className={cn('flex rounded-xl bg-bg-secondary border border-border-subtle', folded ? 'items-center gap-[8px] p-[6px]' : 'flex-col gap-3 p-[12px]', className)}
+            // `transition-none` here and on the slots: a client that cuts every transition to an
+            // instant (reduced motion) would apply the new sizes a frame late.
+            className={cn('flex rounded-xl bg-bg-secondary border border-border-subtle transition-none', folded ? 'items-center gap-[8px] p-[6px]' : 'flex-col gap-3 p-[12px]', className)}
         >
             {/* Padding and gaps in px: with the text enlarged the words need that room. */}
             <div className="flex items-center gap-[8px] min-w-0">
@@ -227,7 +228,7 @@ export function MatchPanel({
                     <button
                         type="button"
                         data-testid="panel-fold"
-                        onClick={() => { setUnfolded(folded); setHistoryOpen(false) }}
+                        onClick={() => { gameLayout?.setPanelUnfolded(folded); setHistoryOpen(false) }}
                         aria-label={t(folded ? 'panel.open' : 'panel.fold')}
                         className="w-11 h-11 shrink-0 flex items-center justify-center rounded-md text-fg-secondary hover:text-fg-primary hover:bg-bg-surface transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent-green"
                     >
@@ -265,7 +266,7 @@ export function MatchPanel({
                 {noticeView?.text ?? ''}
             </span>
 
-            <div className={cn('relative', folded && (iconOnly ? 'shrink-0 w-[48px]' : 'shrink-0 w-[128px]'))}>
+            <div className={cn('relative transition-none', folded && (iconOnly ? 'shrink-0 w-[48px]' : 'shrink-0 w-[128px]'))}>
                 {/* Under the open history these controls are out of reach of the keyboard
                     and the screen reader too: inert, not just covered. */}
                 <div className="flex flex-col gap-3" inert={historyOpen}>
