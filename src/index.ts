@@ -1,7 +1,7 @@
 // ── Game components ───────────────────────────────────────────────────────────
 export { default as GameBoard } from './components/game/game-board'
 export { default as GamePiece } from './components/game/game-piece'
-export { Football } from './components/game/football'
+export { Football, BallOnSquare } from './components/game/football'
 export { SelectedPieceDetail } from './components/game/selected-piece-detail'
 export { MoveHistory } from './components/game/move-history'
 export { StaticGameBoard } from './components/game/static-game-board'

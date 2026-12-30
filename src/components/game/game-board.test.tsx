@@ -344,6 +344,17 @@ describe('GameBoard — pass trajectory preview (§16)', () => {
     expect(screen.queryByTestId('pass-trajectory-line')).not.toBeInTheDocument()
   })
 
+  it('drops the line once the ball or the selection changes: a finger never leaves the square it touched', () => {
+    setUpBallCarrierAt(1, 5)
+    const { container } = render(<GameBoard userSide="white" />)
+    fireEvent.touchStart(container.querySelectorAll('[role="gridcell"]')[squareIndex(3, 5)])
+    expect(screen.getByTestId('pass-trajectory-line')).toBeInTheDocument()
+
+    // The ball reaches another piece, which is now the selected one.
+    act(() => { setUpBallCarrierAt(6, 2) })
+    expect(screen.queryByTestId('pass-trajectory-line')).not.toBeInTheDocument()
+  })
+
   it('flags danger when the enemy sits exactly on the destination square (applyPass walks the full path, incl. destination)', () => {
     const interceptor = { id: 'black_interceptor', type: 'rook' as const, side: 'black' as const, pos: { x: 3, y: 5 }, hasMovedThisTurn: false }
     setUpBallCarrierAt(1, 5, [interceptor])

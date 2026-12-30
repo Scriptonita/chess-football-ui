@@ -1,6 +1,7 @@
 import { describe, it, expect } from 'vitest'
 import { render } from '@testing-library/react'
-import GamePiece, { BLACK_PIECE_STYLE, MOVED_GLYPH_COLOR } from './game-piece'
+import GamePiece, { CHIP, MOVED_GLYPH_COLOR } from './game-piece'
+import { CHIP_SHAPE } from './piece-shapes'
 import { getInitialBoardState } from '../../store/use-game-store'
 
 // Index 0 of the initial setup is a fixed, non-empty rook slot for either
@@ -14,7 +15,7 @@ describe('GamePiece — prefers-reduced-motion', () => {
     )
     const ring = container.querySelector('.animate-pulse')
     expect(ring).not.toBeNull()
-    expect(ring?.className).toContain('motion-reduce:animate-none')
+    expect(ring).toHaveClass('motion-reduce:animate-none')
   })
 
   it('disables the selection scale transition under motion-reduce', () => {
@@ -26,16 +27,15 @@ describe('GamePiece — prefers-reduced-motion', () => {
     expect(root?.className).toContain('motion-reduce:transition-none')
   })
 
-  it('keeps the static ring + scale selection cue so state stays legible without animation', () => {
-    // The pulse/scale-transition are decorative; the ring/scale VALUES themselves
+  it('keeps the static outline + scale selection cue so state stays legible without animation', () => {
+    // The pulse/scale-transition are decorative; the outline/scale VALUES themselves
     // are static and must survive regardless of motion-reduce (AC-1: no state
     // may be communicated solely by animation).
     const { container } = render(
       <GamePiece piece={piece} isSelected hasBall={false} onClick={() => {}} />,
     )
     const root = container.firstElementChild
-    expect(root?.className).toContain('ring-4')
-    expect(root?.className).toContain('ring-accent-green')
+    expect(container.querySelector('[data-testid="selected-outline"] > path:not(.animate-pulse)')).toHaveAttribute('stroke', 'var(--accent-green)')
     expect(root?.className).toContain('scale-110')
   })
 })
@@ -53,9 +53,9 @@ describe('GamePiece — relief above the pitch', () => {
     expect(shadow.getAttribute('aria-hidden')).toBe('true')
     // shadow paints before (i.e. under) the chip
     expect(Array.from(root.children).indexOf(shadow)).toBeLessThan(Array.from(root.children).indexOf(chip))
-    // the chip owns the face gradient; the wrapper stays transparent
-    expect(chip.style.background).toContain('radial-gradient')
-    expect(root.style.background).toBe('')
+    // both have the piece's shape
+    expect(shadow.querySelector('path')).toHaveAttribute('d', CHIP_SHAPE[piece.type])
+    expect(chip.querySelector('path')).toHaveAttribute('d', CHIP_SHAPE[piece.type])
   })
 
   it('lifts the chip and pushes the shadow further away while moving', () => {
@@ -77,7 +77,7 @@ describe('GamePiece — relief above the pitch', () => {
       <GamePiece piece={piece} isSelected={false} hasBall={false} onClick={() => {}} />,
     )
     const shadow = container.querySelector('[data-testid="piece-shadow"]') as HTMLElement
-    expect(shadow.className).toContain('motion-reduce:transition-none')
+    expect(shadow).toHaveClass('motion-reduce:transition-none')
   })
 })
 
@@ -99,7 +99,8 @@ const contrast = (a: string, b: string) => {
 // Every pitch green either app ships (`--field-green-1` / `--field-green-2`).
 const PITCH_GREENS = ['#2d5a27', '#356a2d', '#4A9960', '#2E7040']
 // The chip face is a gradient; its mid stop is the colour it reads as.
-const BLACK_CHIP = /#1c1c1f/.exec(BLACK_PIECE_STYLE.background as string)![0]
+const BLACK_CHIP = CHIP.black.face[1]
+const figureColor = (container: HTMLElement) => (container.querySelector('[data-testid="piece-figure"]') as SVGElement).style.color
 
 describe('GamePiece — already moved this turn', () => {
   const blackPiece = { ...getInitialBoardState('white').pieces.find((p) => p.side === 'black')!, hasMovedThisTurn: true }
@@ -113,8 +114,7 @@ describe('GamePiece — already moved this turn', () => {
     expect(root.className).not.toMatch(/opacity-/)
     expect(root.style.filter).toBe('')
     expect(root.style.opacity).toBe('')
-    const glyph = container.querySelector('svg') as SVGElement
-    expect(glyph.style.color).not.toBe('')
+    expect(figureColor(container)).toBe('rgb(189, 189, 195)')
   })
 
   it('leaves the glyph in the chip colour until the piece has moved', () => {
@@ -122,7 +122,7 @@ describe('GamePiece — already moved this turn', () => {
       <GamePiece piece={{ ...blackPiece, hasMovedThisTurn: false }} isSelected={false} hasBall={false} onClick={() => {}} />,
     )
     expect((container.firstElementChild as HTMLElement).getAttribute('data-moved')).toBe('false')
-    expect((container.querySelector('svg') as SVGElement).style.color).toBe('')
+    expect(figureColor(container)).toBe('rgb(250, 250, 250)')
   })
 
   it('keeps a moved black piece at 3:1 or better against every pitch green', () => {
@@ -134,7 +134,7 @@ describe('GamePiece — already moved this turn', () => {
 
   it('keeps the faded glyph readable on its own chip, for both sides', () => {
     expect(contrast(MOVED_GLYPH_COLOR.black, BLACK_CHIP)).toBeGreaterThanOrEqual(3)
-    expect(contrast(MOVED_GLYPH_COLOR.white, '#f4f4f5')).toBeGreaterThanOrEqual(3)
+    expect(contrast(MOVED_GLYPH_COLOR.white, CHIP.white.face[1])).toBeGreaterThanOrEqual(3)
   })
 })
 
@@ -145,9 +145,32 @@ describe('GamePiece — selected and ball carrier', () => {
     const { container } = render(
       <GamePiece piece={piece} isSelected hasBall onClick={() => {}} />,
     )
-    expect(container.querySelector('.ring-ball-holder')).not.toBeNull()
+    expect(container.querySelector('[data-testid="carrier-outline"]')).toHaveAttribute('stroke', 'var(--ball-holder)')
     expect(container.firstElementChild?.className).toContain('scale-110')
-    expect(container.querySelector('.animate-pulse')?.className).toContain('ring-accent-green-light')
+    expect(container.querySelector('.animate-pulse')).toHaveAttribute('stroke', 'var(--accent-green-light)')
     expect(container.innerHTML).not.toMatch(/(orange|yellow|sky|red|blue)-\d{3}/)
+  })
+})
+
+describe('GamePiece — told apart by its shape', () => {
+  it('gives each of the five pieces a shape of its own, the same for both sides', () => {
+    const { pieces } = getInitialBoardState('white')
+    const shapes = new Map<string, Set<string>>()
+    for (const p of pieces) {
+      const { container, unmount } = render(<GamePiece piece={p} isSelected={false} hasBall={false} onClick={() => {}} />)
+      const d = container.querySelector('[data-testid="piece-chip"] clipPath path')!.getAttribute('d')!
+      shapes.set(p.type, (shapes.get(p.type) ?? new Set()).add(d))
+      unmount()
+    }
+    expect(shapes.size).toBe(5)
+    expect(new Set([...shapes.values()].map(s => [...s].join())).size).toBe(5)
+    for (const s of shapes.values()) expect(s.size).toBe(1)
+  })
+
+  it('outlines the piece, not a circle round it', () => {
+    const { container } = render(<GamePiece piece={piece} isSelected hasBall onClick={() => {}} />)
+    for (const path of container.querySelectorAll('[data-testid="selected-outline"] path, [data-testid="carrier-outline"]')) {
+      expect(path).toHaveAttribute('d', CHIP_SHAPE[piece.type])
+    }
   })
 })

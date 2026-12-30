@@ -118,7 +118,7 @@ export function PitchMarkings({ className, children }: PitchMarkingsProps) {
         <svg
             viewBox="0 0 9 12"
             preserveAspectRatio="none"
-            className={cn('absolute inset-0 w-full h-full pointer-events-none', className)}
+            className={cn('absolute inset-0 w-full h-full overflow-visible pointer-events-none', className)}
             aria-hidden="true"
             data-testid="pitch-markings"
         >
@@ -180,13 +180,13 @@ export function PitchMarkings({ className, children }: PitchMarkingsProps) {
 function Markings() {
     return (
         <>
-            {/* Touchline / goal lines */}
-            <rect x="0.06" y="0.06" width="8.88" height="11.88" />
+            {/* Touchline / goal lines: on the edge itself, half of their width over the frame. */}
+            <rect x="0" y="0" width="9" height="12" />
             {/* Goal boxes */}
-            <rect x="2" y="0.06" width="5" height="1.94" />
-            <rect x="2" y="10" width="5" height="1.94" />
+            <rect x="2" y="0" width="5" height="2" />
+            <rect x="2" y="10" width="5" height="2" />
             {/* Halfway line */}
-            <line x1="0.06" y1="6" x2="8.94" y2="6" />
+            <line x1="0" y1="6" x2="9" y2="6" />
             {/* Centre circle + spot */}
             <circle cx="4.5" cy="6" r="1.5" />
             <circle cx="4.5" cy="6" r="0.09" fill={CHALK} fillOpacity="0.9" stroke="none" />
@@ -215,8 +215,8 @@ interface PitchSurfaceProps {
 
 /**
  * The complete, non-interactive pitch: squares, turf grain and chalk lines, in
- * that order, inside a container-query wrapper so pieces can size themselves
- * with `cqw`. Callers put their own frame (border/radius) around it and their
+ * that order, inside a container-query wrapper. Callers put their own frame around it, as
+ * padding (a border with `overflow-hidden` cuts the outer half of the touchline), and their
  * own piece layer inside it. The interactive GameBoard renders its own square
  * grid (it needs per-square handlers) but builds every square from the same
  * `pitchSquareClass`, and stacks the same GrassOverlay + PitchMarkings.

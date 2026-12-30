@@ -125,7 +125,19 @@ New `game` keys: `scoreboard.you`, `scoreboard.rival`, `scoreboard.firstTo` (`{g
 `scoreboard.summary` (`{you}`, `{rival}`, `{youTeam}`, `{rivalTeam}`, `{goals}`),
 `turnStatus.yours` and `turnStatus.rival` (`{n}`).
 
-### Match panel (0.11.0)
+### Pieces (0.12.0)
+
+`GamePiece` draws each piece on a chip with a shape of its own, so it is told apart before its
+figure is read: rook, a square; bishop, a diamond; queen, an octagon (their sides face the way
+they move); king, a shield; knight, a circle. The figures are solid. The outlines of the
+selection and of the ball's carrier follow the shape. The same chip is in `BallHolderChip`, the
+selected piece and the match notice.
+
+A held ball sits on the corner of its carrier instead of over it. A board drawn by the app
+places it with `<BallOnSquare held={…} />`, in a positioned box the size of the square, instead
+of centring `Football` itself.
+
+### Match panel (0.12.0)
 
 `MatchPanel` is the panel a match screen gives `GameLayout` (Story 8.2, UX-DR-I3, UX-DR-I6).
 
@@ -133,6 +145,14 @@ New `game` keys: `scoreboard.you`, `scoreboard.rival`, `scoreboard.firstTo` (`{g
   «Cuadro» in a championship, «Partidas» in a duel), the history and the shortcuts.
   Leaving, looking back and help are there in every size. The way back's accessible name
   is «Volver · Menú» (`back.verb`), which holds the visible text (WCAG 2.5.3).
+- Under the board in a compact container (a phone held upright) it starts folded to one row:
+  a button that shows the options, the turn with its action points, and End turn (or
+  `offTurnAction`, which then goes before the turn: where End turn was there is nothing to
+  press). The row keeps its height whatever it says. The board takes the height this frees: at 375 × 640 its squares go from
+  23 to 38 px. The button opens the whole panel and another press folds it again; its names
+  are `panel.open` and `panel.fold`, two new i18n keys each app must define. Folded, move
+  and pass are not missed: a square that allows both asks on the board. Beside the board,
+  or in a bigger container, the panel is always whole.
 - Then `TurnStatus`, the ball holder and the selected piece (left out when compact), the
   move and pass group, and End turn last, apart from the way back.
 - Move and pass are shown, except in a wait with `offTurnNote`, and enabled only when the board would offer that action to

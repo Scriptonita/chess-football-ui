@@ -11,7 +11,7 @@ import { BallHolderChip } from './ball-holder-chip'
 import { KeyboardShortcutsButton } from './keyboard-shortcuts'
 import { useEffect, useId, useMemo, useRef, useState } from 'react'
 import { Side, Position, MoveHistoryEntry, Piece, LONG_KEY, squareName } from '@scriptonita/chess-football-engine'
-import { Football } from './football'
+import { BallOnSquare, Football } from './football'
 import { GrassOverlay, PitchMarkings, pitchSquareClass } from './pitch'
 import { FILE_LABELS, RANK_LABELS } from '@scriptonita/chess-football-engine'
 import { Move } from 'lucide-react'
@@ -156,9 +156,11 @@ export default function GameBoard({ userSide, perspective, showCoordinates = fal
     const gridRef = useRef<HTMLDivElement>(null)
 
     // The choice belongs to the board, the selection and the mode it was asked on: any
-    // change (the turn passes, the rival plays, a mode is chosen) closes it.
+    // change (the turn passes, the rival plays, a mode is chosen) closes it. So does the
+    // pass preview, which a touch never leaves: it was drawn from whoever got the ball next.
     useEffect(() => {
         setDisambiguateAt(null)
+        setHoveredPassAt(null)
     }, [boardState, selectedPieceId, interactionMode])
 
     // Pieces currently travelling between squares (framer-motion drives the
@@ -724,8 +726,11 @@ export default function GameBoard({ userSide, perspective, showCoordinates = fal
                 // The frame was hardcoded #1a3317 in three files, hand-tuned for
                 // the webapp's darker grass and visibly wrong against the
                 // CrazyGames pitch. It is a token now (see README). Same frame at
-                // every size: its 4 px are part of the layout's arithmetic.
-                "mx-auto bg-field-frame overflow-hidden rounded-xl shadow-2xl border-4 border-field-frame",
+                // every size: its 4 px are part of the layout's arithmetic. Padding, not a border:
+                // what clips the rounded corners must not cut the touchline, half over it.
+                // `transition-none`, like the slot it is in: were it a frame late, what is laid over
+                // the board would measure it at its old size.
+                "mx-auto bg-field-frame overflow-hidden rounded-xl shadow-2xl p-[4px] transition-none",
                 frameWidth === undefined && "w-full",
                 !showCoordinates && className,
             )}
@@ -885,9 +890,9 @@ export default function GameBoard({ userSide, perspective, showCoordinates = fal
                                     zIndex: 50,
                                     willChange: 'transform',
                                 }}
-                                className="flex items-center justify-center pointer-events-none"
+                                className="pointer-events-none"
                             >
-                                <div className="w-[60%] h-[60%]"><Football /></div>
+                                <BallOnSquare held={!!ball.holderId} />
                             </motion.div>
                         )
                     })()}
@@ -929,7 +934,7 @@ export default function GameBoard({ userSide, perspective, showCoordinates = fal
     const ranksTopToBottom = flipped ? [...RANK_LABELS] : [...RANK_LABELS].reverse()
     const filesLeftToRight = flipped ? [...FILE_LABELS].reverse() : [...FILE_LABELS]
     return (
-        <div className={cn('mx-auto', outerWidth === undefined && 'w-full', className)} style={outerWidth === undefined ? undefined : { width: outerWidth }}>
+        <div className={cn('mx-auto transition-none', outerWidth === undefined && 'w-full', className)} style={outerWidth === undefined ? undefined : { width: outerWidth }}>
             <div
                 className="grid gap-1 select-none"
                 style={{

@@ -22,6 +22,10 @@ interface GameLayoutContextValue {
      */
     rivalDialogOpen: boolean
     setRivalDialogOpen: (open: boolean) => void
+    /** Whether the player opened the panel a phone folds under the board. */
+    panelUnfolded: boolean
+    /** Opens or folds it, the board growing or shrinking to its new size as the panel slides. */
+    setPanelUnfolded: (unfolded: boolean) => void
 }
 
 const GameLayoutContext = createContext<GameLayoutContextValue | null>(null)
@@ -63,6 +67,26 @@ function observe(el: HTMLElement | null, onSize: (width: number, height: number)
     return () => ro.disconnect()
 }
 
+/** The slots slide and scale for this long when the panel is folded or opened. */
+const FOLD_MS = 280
+const FOLD_ANIMATION = 'panel-fold'
+
+const reducedMotion = () => typeof window !== 'undefined' && !!window.matchMedia?.('(prefers-reduced-motion: reduce)').matches
+
+/**
+ * Shows `el`, already in its new place, coming from where it was seen. Only a transform:
+ * the layout is decided once, and nothing is measured again on the way.
+ */
+function slideFrom(el: HTMLElement, from: DOMRect, scaled: boolean) {
+    const to = el.getBoundingClientRect()
+    if (!to.width || !to.height) return
+    const scale = scaled ? `scale(${from.width / to.width}, ${from.height / to.height})` : ''
+    el.animate(
+        [{ transformOrigin: '0 0', transform: `translate(${scaled ? from.left - to.left : 0}px, ${from.top - to.top}px) ${scale}` }, { transformOrigin: '0 0', transform: 'none' }],
+        { id: FOLD_ANIMATION, duration: FOLD_MS, easing: 'cubic-bezier(0.4, 0, 0.2, 1)' },
+    )
+}
+
 /**
  * Lays out the scoreboard, the board and the panel from the container's real size
  * (UX-DR-I2): side by side when that gives the bigger board, stacked otherwise. It
@@ -73,6 +97,7 @@ function observe(el: HTMLElement | null, onSize: (width: number, height: number)
 export function GameLayout({ scoreboard, board, panel, onLayoutChange, className }: GameLayoutProps) {
     const rootRef = useRef<HTMLDivElement>(null)
     const scoreboardRef = useRef<HTMLDivElement>(null)
+    const boardRef = useRef<HTMLDivElement>(null)
     const panelRef = useRef<HTMLDivElement>(null)
 
     const [box, setBox] = useState<{ width: number, height: number } | null>(null)
@@ -85,6 +110,15 @@ export function GameLayout({ scoreboard, board, panel, onLayoutChange, className
 
     const [rivalCard, setRivalCard] = useState(false)
     const [rivalDialogOpen, setRivalDialogOpen] = useState(false)
+    const [panelUnfolded, setUnfolded] = useState(false)
+    // Where each slot was seen when the panel was folded or opened, half-way through a
+    // previous slide included, until the new layout is in place.
+    const seenAt = useRef<[HTMLElement, DOMRect][] | null>(null)
+    const setPanelUnfolded = useCallback((next: boolean) => {
+        const slots = [scoreboardRef.current, boardRef.current, panelRef.current].filter(el => el !== null)
+        seenAt.current = slots.map(el => [el, el.getBoundingClientRect()])
+        setUnfolded(next)
+    }, [])
 
     const previous = useRef<GameLayoutResult | null>(null)
     const layout = useMemo(
@@ -117,9 +151,29 @@ export function GameLayout({ scoreboard, board, panel, onLayoutChange, className
         if (height > 0 && mode) setPanelHeight(prev => (prev[mode] === height ? prev : { ...prev, [mode]: height }))
     }), [mode])
 
+    // Folded or opened: its height is read now, not when ResizeObserver tells, so the board
+    // has its new size before anything is painted.
+    const [foldMeasured, setFoldMeasured] = useState(false)
+    useIsomorphicLayoutEffect(() => {
+        const height = panelRef.current?.offsetHeight ?? 0
+        if (height > 0 && mode === 'top') setPanelHeight(prev => (prev.top === height ? prev : { ...prev, top: height }))
+        setFoldMeasured(panelUnfolded)
+    }, [panelUnfolded])
+    useIsomorphicLayoutEffect(() => {
+        const seen = seenAt.current
+        if (!seen || foldMeasured !== panelUnfolded) return
+        seenAt.current = null
+        if (reducedMotion()) return
+        for (const [el, from] of seen) {
+            if (typeof el.animate !== 'function') return
+            for (const a of el.getAnimations()) if (a.id === FOLD_ANIMATION) a.cancel()
+            slideFrom(el, from, el === boardRef.current)
+        }
+    }, [foldMeasured, panelUnfolded])
+
     const value = useMemo(
-        () => layout && { layout, chrome, setChrome, setRivalCard, rivalDialogOpen, setRivalDialogOpen },
-        [layout, chrome, setChrome, rivalDialogOpen],
+        () => layout && { layout, chrome, setChrome, setRivalCard, rivalDialogOpen, setRivalDialogOpen, panelUnfolded, setPanelUnfolded },
+        [layout, chrome, setChrome, rivalDialogOpen, panelUnfolded, setPanelUnfolded],
     )
     const size = layout ? boardSize(layout.cell, chrome) : null
 
@@ -141,18 +195,19 @@ export function GameLayout({ scoreboard, board, panel, onLayoutChange, className
                         turn's live region survive a rotation). */}
                     <div
                         data-testid="game-layout-grid"
-                        className={cn('absolute inset-0 grid', !value.layout.fits && 'overflow-y-auto')}
+                        className={cn('absolute inset-0 grid transition-none', !value.layout.fits && 'overflow-y-auto')}
                         style={gridStyle(value.layout, size.width)}
                     >
-                        <div ref={scoreboardRef} className="min-w-0" style={{ gridArea: 'score', width: value.layout.columnWidth, justifySelf: 'center' }}>
+                        <div ref={scoreboardRef} className="min-w-0 transition-none" style={{ gridArea: 'score', width: value.layout.columnWidth, justifySelf: 'center' }}>
                             {scoreboard}
                         </div>
                         {/* `isolate`: the board and what the app lays over it (the first
                             match's hint, a toast) share one set of layers, so the choice on a
                             square stays over the hint; and none of it shows over a dialog. */}
                         <div
+                            ref={boardRef}
                             data-testid="game-layout-board"
-                            className="isolate"
+                            className="isolate transition-none"
                             style={{
                                 gridArea: 'board', width: size.width, height: size.height, alignSelf: 'center', justifySelf: 'center',
                                 marginTop: value.layout.mode === 'top' ? LAYOUT_GAP : 0,
@@ -160,7 +215,7 @@ export function GameLayout({ scoreboard, board, panel, onLayoutChange, className
                         >
                             {board}
                         </div>
-                        <div ref={panelRef} className="min-w-0" style={{ gridArea: 'panel', width: value.layout.columnWidth, justifySelf: 'center', marginTop: LAYOUT_GAP }}>
+                        <div ref={panelRef} className="min-w-0 transition-none" style={{ gridArea: 'panel', width: value.layout.columnWidth, justifySelf: 'center', marginTop: LAYOUT_GAP }}>
                             {panel}
                         </div>
                     </div>

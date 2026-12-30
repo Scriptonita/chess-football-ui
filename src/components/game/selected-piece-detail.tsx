@@ -1,12 +1,5 @@
-import {
-    ChessKing,
-    ChessQueen,
-    ChessRook,
-    ChessBishop,
-    ChessKnight,
-    ShieldQuestion,
-    type LucideIcon,
-} from 'lucide-react'
+import { ShieldQuestion } from 'lucide-react'
+import { PieceChip } from './game-piece'
 import { useGameStore } from '../../store/use-game-store'
 import { useShallow } from 'zustand/react/shallow'
 import { Football } from './football'
@@ -14,14 +7,6 @@ import { cn } from '../../lib/utils'
 import { LONG_KEY, squareName, hasPassedThisTurn } from '@scriptonita/chess-football-engine'
 import type { BoardState, Piece, PieceType } from '@scriptonita/chess-football-engine'
 import { useGameT, type GameTranslator } from '../../i18n'
-
-const PIECE_ICON: Record<PieceType, LucideIcon> = {
-    king: ChessKing,
-    queen: ChessQueen,
-    rook: ChessRook,
-    bishop: ChessBishop,
-    knight: ChessKnight,
-}
 
 interface SelectedPieceDetailProps {
     isMyTurn: boolean
@@ -38,7 +23,7 @@ interface SelectedPieceDetailProps {
  */
 // Both states share one height, whatever the column width, so selecting a piece never
 // resizes a panel, and with it the board (Stories 8.1 and 8.2): names truncate, and what
-// asks for a piece wraps in the room the disc of a selected one takes.
+// asks for a piece wraps in the room the chip of a selected one takes.
 const DETAIL_HEIGHT = 'h-[74px] overflow-hidden'
 
 /** «Balón: Dama · E6», «Balón suelto · E5», or null when the selected piece has it. */
@@ -50,7 +35,7 @@ function ballLine(board: BoardState, selected: Piece | undefined, t: GameTransla
     return t('selectedPiece.ballLoose', { square: squareName(board.ball.pos) })
 }
 
-// The piece (a 40 px disc, its name and square) over the ball line: 40 + 2 + 14 px
+// The piece (a 40 px chip, its name and square) over the ball line: 40 + 2 + 14 px
 // fill the card's 56 px inside its padding and border.
 const LINE = 'font-mono text-[11px] leading-tight'
 const CARD = 'px-3 py-2 flex flex-col justify-center gap-0.5'
@@ -102,7 +87,6 @@ export function SelectedPieceDetail({ isMyTurn, hint = true, className }: Select
         )
     }
 
-    const Icon = PIECE_ICON[piece.type] ?? ShieldQuestion
     const longName = t(`pieces.${LONG_KEY[piece.type]}`)
     const where = t('selectedPiece.atSquare', { square: squareName(piece.pos) })
     // What the piece has used this turn, in words (never by colour alone), on the
@@ -127,14 +111,8 @@ export function SelectedPieceDetail({ isMyTurn, hint = true, className }: Select
                 {[longName, where, used].filter(Boolean).join(' · ')}
             </span>
             <div className="flex items-center gap-3 min-w-0">
-                <div
-                    aria-hidden="true"
-                    className={cn(
-                        'w-10 h-10 shrink-0 rounded-full flex items-center justify-center',
-                        piece.side === 'white' ? 'bg-white text-black' : 'bg-fg-primary/90 text-bg-primary',
-                    )}
-                >
-                    <Icon size={22} strokeWidth={1.75} aria-hidden="true" />
+                <div className="relative w-10 h-10 shrink-0">
+                    <PieceChip type={piece.type} side={piece.side} />
                 </div>
                 <div className="flex flex-col min-w-0 flex-1 gap-1">
                     <span className="font-anton text-base text-fg-primary leading-none uppercase tracking-[0.5px] truncate">
@@ -174,21 +152,14 @@ interface MatchNoticeCardProps {
  * Announced by the panel's own live region, once: this card is only what is seen.
  */
 export function MatchNoticeCard({ line, text, pieceType, side, className }: MatchNoticeCardProps) {
-    const Icon = PIECE_ICON[pieceType] ?? ShieldQuestion
     return (
         <div
             data-testid="match-notice"
             className={cn('rounded-xl bg-bg-surface border border-warning/50', CARD, DETAIL_HEIGHT, className)}
         >
             <div className="flex items-center gap-3 min-w-0">
-                <div
-                    aria-hidden="true"
-                    className={cn(
-                        'w-10 h-10 shrink-0 rounded-full flex items-center justify-center',
-                        side === 'white' ? 'bg-white text-black' : 'bg-fg-primary/90 text-bg-primary',
-                    )}
-                >
-                    <Icon size={22} strokeWidth={1.75} aria-hidden="true" />
+                <div className="relative w-10 h-10 shrink-0">
+                    <PieceChip type={pieceType} side={side} />
                 </div>
                 <div className="flex flex-col min-w-0 flex-1 gap-1">
                     <span data-testid="match-notice-line" className="font-anton text-base text-fg-primary leading-none uppercase tracking-[0.5px] truncate">
